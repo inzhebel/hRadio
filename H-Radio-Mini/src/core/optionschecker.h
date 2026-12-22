@@ -17,6 +17,10 @@
 #  error ONLY MODULES "ESP32 Dev Module", "ESP32 Wrover Module" AND "ESP32 S3 Dev Module" ARE SUPPORTED. PLEASE SELECT ONE OF THEM IN THE MENU >> TOOLS >> BOARD
 #endif
 
+static_assert(sizeof(AP_SSID) > 1 && sizeof(AP_SSID) <= 33, "AP_SSID w myoptions.h: nazwa sieci musi miec od 1 do 32 znakow");
+static_assert(sizeof(AP_PASSWORD) == 1 || (sizeof(AP_PASSWORD) >= 9 && sizeof(AP_PASSWORD) <= 64), "AP_PASSWORD w myoptions.h: haslo musi miec od 8 do 63 znakow (albo \"\" dla sieci otwartej)");
+static_assert(sizeof(APP_HOST) > 1 && sizeof(APP_HOST) <= 24, "APP_HOST w myoptions.h: nazwa musi miec od 1 do 23 znakow");
+
 #endif
 
 

@@ -15,7 +15,9 @@ bool Telnet::_isIPSet(IPAddress ip) {
 bool Telnet::begin(bool quiet) {
   if(!quiet) Serial.print("##[BOOT]#\ttelnet.begin\t");
   if (WiFi.status() == WL_CONNECTED || _isIPSet(WiFi.softAPIP())) {
+  #if USE_TELNET
     toggle();
+  #endif
     if(!quiet){
       Serial.println("done");
       Serial.println("##[BOOT]#");
@@ -29,6 +31,7 @@ bool Telnet::begin(bool quiet) {
   }
 }
 
+#if USE_TELNET
 void Telnet::start() {
   server.begin();
   server.setNoDelay(true);
@@ -54,16 +57,7 @@ void Telnet::emptyClientStream(WiFiClient client) {
   }
 }
 
-void Telnet::cleanupClients() {
-  for (int i = 0; i < MAX_TLN_CLIENTS; i++) {
-    if (!clients[i].connected()) {
-      if (clients[i]) {
-        Serial.printf("Client [%d] is %s\n", i, clients[i].connected() ? "connected" : "disconnected");
-        clients[i].stop();
-      }
-    }
-  }
-}
+#endif // USE_TELNET
 
 void Telnet::handleSerial(){
   if(Serial.available()){
@@ -77,6 +71,7 @@ void Telnet::loop() {
     handleSerial();
     return;
   }
+#if USE_TELNET
   uint8_t i;
   if(config.store.telnet){
     if (WiFi.status() == WL_CONNECTED) {
@@ -122,9 +117,11 @@ void Telnet::loop() {
       delay(1000);
     }
   }
+#endif
   handleSerial();
 }
 
+#if USE_TELNET
 /* Terminale oczekują końca wiersza CR+LF; samo LF daje "schodki". */
 static void sendText(WiFiClient &client, const char *text) {
   while(*text){
@@ -135,19 +132,19 @@ static void sendText(WiFiClient &client, const char *text) {
   }
 }
 
+#endif
+
 void Telnet::print(const char *buf) {
-  for (int id = 0; id < MAX_TLN_CLIENTS; id++) {
-    if (clients[id] && clients[id].connected()) {
-      print(id, buf);
-    }
-  }
+#if USE_TELNET
+  for (int id = 0; id < MAX_TLN_CLIENTS; id++) print(id, buf);
+#endif
   Serial.print(buf);
 }
 
 void Telnet::print(uint8_t id, const char *buf) {
-  if (clients[id] && clients[id].connected()) {
-    sendText(clients[id], buf);
-  }
+#if USE_TELNET
+  if (id < MAX_TLN_CLIENTS && clients[id] && clients[id].connected()) sendText(clients[id], buf);
+#endif
 }
 
 void Telnet::printf(const char *format, ...) {
@@ -155,13 +152,10 @@ void Telnet::printf(const char *format, ...) {
   va_start (args, format );
   vsnprintf(cmBuf, sizeof(cmBuf), format, args);
   va_end (args);
-  for (int id = 0; id < MAX_TLN_CLIENTS; id++) {
-    if (clients[id] && clients[id].connected()) {
-      sendText(clients[id], cmBuf);
-    }
-  }
+#if USE_TELNET
+  for (int id = 0; id < MAX_TLN_CLIENTS; id++) print(id, cmBuf);
+#endif
   if (strcmp(cmBuf, "> ") == 0) return;
-  //if(strstr(buf,"\n> ")==NULL) Serial.print(buf);
   char *nl = strstr(cmBuf, "\n> ");
   if (nl != NULL) { cmBuf[nl-cmBuf+1] = '\0'; }
   Serial.print(cmBuf);
@@ -172,19 +166,16 @@ void Telnet::printf(uint8_t id, const char *format, ...) {
   va_start(argptr, format);
   vsnprintf(cmBuf, sizeof(cmBuf), format, argptr);
   va_end(argptr);
-  if(id>MAX_TLN_CLIENTS){
-    Serial.print(cmBuf);
-    return;
-  }
-  if (clients[id] && clients[id].connected()) {
-    sendText(clients[id], cmBuf);
-  }
+  if(id>=MAX_TLN_CLIENTS) Serial.print(cmBuf);     // polecenie przyszło z portu szeregowego
+  else print(id, cmBuf);
 }
 
+#if USE_TELNET
 void Telnet::on_connect(const char* str, uint8_t clientId) {
   Serial.printf("Telnet: [%d] %s connected\n", clientId, str);
   print(clientId, "\nWelcome to " APP_NAME "!\n(Use ^] + q  to disconnect.)\n> ");
 }
+#endif
 
 void Telnet::info() {
   telnet.printf("##CLI.INFO#\n");

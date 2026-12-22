@@ -9,6 +9,7 @@ Zmodyfikowana i uproszczona wersja [ёRadio](https://github.com/e2002/yoradio) 0
 
 - Tylko ekran LCD 1602 z konwerterem I2C. Kod pozostałych wyświetlaczy, dotyku i Nextion usunięty.
 - Tylko jedna gałka. Przyciski, drugi enkoder i pilot IR usunięte.
+- Telnet domyślnie wyłączony (`USE_TELNET` w `myoptions.h`).
 - Bez karty SD, MQTT, integracji z Home Assistant i usypiania.
 - Bez zegara, synchronizacji czasu, RTC, pogody i wygaszacza.
 - Jedna strona WWW po polsku, wbudowana w firmware. Nie trzeba osobno wgrywać plików do SPIFFS.
@@ -16,7 +17,7 @@ Zmodyfikowana i uproszczona wersja [ёRadio](https://github.com/e2002/yoradio) 0
 - Długie teksty na LCD są dzielone na fragmenty (`LCD_PAGE_TIME`).
 - Gdy stacja nie podaje tytułu, druga linia pokazuje format i jakość, np. `MP3 128 kb/s`.
 
-Bez zmian zostały: dźwięk przez I2S lub VS1053, telnet, OTA i wtyczki.
+Bez zmian zostały: dźwięk przez I2S lub VS1053, OTA i wtyczki.
 
 ## Obsługa
 
@@ -69,6 +70,11 @@ w Ustawienia → Firmware.
 Zapisz najpierw `http://<adres>/data/playlist.csv` i `http://<adres>/data/wifi.csv`. Przy tym samym podziale
 pamięci lista stacji, sieci i ustawienia powinny zostać. Po wgraniu odśwież stronę przez Ctrl+F5:
 oryginał każe przeglądarce pamiętać stare pliki przez rok.
+
+## Opcje kompilacji
+
+W `H-Radio-Mini/myoptions.h`, oprócz pinów, ustawisz: telnet, nazwę i hasło sieci początkowej, adres w sieci,
+hasło do strony WWW oraz czasy (wybór stacji, zmiana tekstu, menu, ekran powitalny).
 
 ## Zmiana strony WWW i napisów
 

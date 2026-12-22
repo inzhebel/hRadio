@@ -1,29 +1,34 @@
 #ifndef telnet_h
 #define telnet_h
+#include "options.h"
 #include <WiFi.h>
 
 #define MAX_TLN_CLIENTS 5
 #define BOOTLOG( ... ) { char buf[120]; sprintf( buf, __VA_ARGS__ ) ; telnet.printf("##[BOOT]#\t%s\n",buf); }
 
+/* Dziennik i polecenia. Port szeregowy działa zawsze, a serwer w sieci tylko z USE_TELNET. */
 class Telnet {
   public:
     Telnet() {};
     bool begin(bool quiet=false);
     void loop();
+  #if USE_TELNET
     void start();
     void stop();
     void toggle();
+  #endif
     void print(uint8_t id, const char *buf);
     void print(const char *buf);
     void printf(uint8_t id, const char *format, ...);
     void printf(const char *format, ...);
-    void cleanupClients();
     void info();
   protected:
+  #if USE_TELNET
     WiFiServer server = WiFiServer(23);
     WiFiClient clients[MAX_TLN_CLIENTS];
     void emptyClientStream(WiFiClient client);
     void on_connect(const char* str, uint8_t clientId);
+  #endif
     void on_input(const char* str, uint8_t clientId);
   private:
     char cmBuf[220];

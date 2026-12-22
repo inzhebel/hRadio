@@ -112,11 +112,11 @@ void rebootTime() {
 
 void MyNetwork::raiseSoftAP() {
   WiFi.mode(WIFI_AP);
-  WiFi.softAP(apSsid, apPassword);
+  WiFi.softAP(AP_SSID, AP_PASSWORD);
   Serial.println("##[BOOT]#");
   BOOTLOG("************************************************");
   BOOTLOG("Running in AP mode");
-  BOOTLOG("Connect to AP %s with password %s", apSsid, apPassword);
+  BOOTLOG("Connect to AP %s with password %s", AP_SSID, AP_PASSWORD);
   BOOTLOG("and go to http:/192.168.4.1/ to configure");
   BOOTLOG("************************************************");
   status = SOFT_AP;

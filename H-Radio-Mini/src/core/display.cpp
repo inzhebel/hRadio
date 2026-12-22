@@ -221,10 +221,10 @@ void Display::_draw() {
 void Display::_start() {
   _started = true;
   if (network.status != CONNECTED) {
-    char buf[80];
-    snprintf(buf, sizeof(buf), "WiFi: %s", apSsid);
+    char buf[120];
+    snprintf(buf, sizeof(buf), "WiFi: %s", AP_SSID);
     _set(0, buf);
-    snprintf(buf, sizeof(buf), "hasło: %s, strona: %s", apPassword, WiFi.softAPIP().toString().c_str());
+    snprintf(buf, sizeof(buf), "%s%s, strona: %s", sizeof(AP_PASSWORD)>1 ? "hasło: " : "bez hasła", AP_PASSWORD, WiFi.softAPIP().toString().c_str());
     _set(1, buf);
     _mode = PLAYER;
     _ready = true;

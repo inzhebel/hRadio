@@ -9,13 +9,11 @@
 #define ENC_BTNB              14            /*  SW (przycisk)  */
 //#define ENC_INTERNALPULLUP  true          /*  false dla pinów 34-39: nie mają wewnętrznego podciągania  */
 //#define ENC_HALFQUARD       false         /*  false / true / 255: zmień, gdy jeden ząbek daje 0 lub 2 kroki  */
-//#define STATION_SELECT_DELAY 2000         /*  ms od ostatniego obrotu do włączenia stacji; 0 = tylko kliknięciem  */
 
 /*  WYŚWIETLACZ LCD 1602 I2C  */
 //#define I2C_SDA             21
 //#define I2C_SCL             22
 //#define SCREEN_ADDRESS      0x27          /*  gdy ekran świeci, ale jest pusty, spróbuj 0x3F  */
-//#define LCD_PAGE_TIME       2500          /*  ms na każdy fragment długiego tekstu  */
 
 /*  PRZETWORNIK I2S (PCM5102, MAX98357...)  */
 //#define I2S_DOUT            27            /*  DIN. 255, gdy używasz VS1053  */
@@ -33,7 +31,29 @@
 //#define LED_BUILTIN         255
 //#define MUTE_PIN            255           /*  wyciszanie wzmacniacza, gdy radio nie gra  */
 //#define MUTE_VAL            HIGH
-//#define HTTP_USER           "user"        /*  hasło na stronę WWW  */
-//#define HTTP_PASS           "password"
+
+/* ---------- OPCJE KOMPILACJI ---------- */
+
+/* Serwer telnet (port 23). Nie ma hasła: każdy w sieci może sterować radiem i odczytać hasła WiFi.
+   Bez niego te same polecenia działają przez kabel USB (115200). */
+#define USE_TELNET            false
+
+/* Sieć, którą radio tworzy, gdy nie zna żadnego WiFi. Hasło: 8-63 znaki albo "" (sieć otwarta). */
+#define AP_SSID               "hRadio"
+#define AP_PASSWORD           "12345987"
+
+/* Domyślny adres w sieci: hradio.local. Nazwa zmieniona na stronie WWW ma pierwszeństwo. */
+#define APP_HOST              "hradio"
+
+/* Hasło do strony WWW i plików z hasłami WiFi: usuń // z obu wierszy, aby włączyć.
+   Nie chroni samych poleceń (np. zmiany stacji) przed kimś, kto zna ich format. */
+//#define HTTP_USER           "radio"
+//#define HTTP_PASS           "zmien-mnie"
+
+/* Czasy w milisekundach */
+#define STATION_SELECT_DELAY  2000    // od ostatniego obrotu do włączenia stacji; 0 = tylko kliknięciem
+#define LCD_PAGE_TIME         2500    // na każdy fragment długiego tekstu
+#define MENU_TIMEOUT          20000   // bezczynność, po której menu się zamyka
+#define SPLASH_TIME           1500    // ekran powitalny
 
 #endif
