@@ -63,8 +63,7 @@ static void stepStation(bool forward) {
   if(count == 0) return;
   int item = selecting ? display.currentPlItem : config.lastStation();
   item += forward ? 1 : -1;
-  if(item < 1) item = count;
-  if(item > count) item = 1;
+  item = constrain(item, 1, (int)count);  // lista kończy się na pierwszej i ostatniej stacji
   display.currentPlItem = item;
   display.putRequest(selecting && display.mode() == STATIONS ? DRAWPLAYLIST : NEWMODE, STATIONS);
   selecting = true;

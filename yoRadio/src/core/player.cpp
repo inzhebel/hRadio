@@ -261,7 +261,7 @@ void Player::browseUrl(){
 void Player::prev() {
   uint16_t lastStation = config.lastStation();
   if(config.getMode()==PM_WEB || !config.store.sdsnuffle){
-    if (lastStation == 1) config.lastStation(config.playlistLength()); else config.lastStation(lastStation-1);
+    if (lastStation <= 1) { if(config.getMode()==PM_WEB) return; config.lastStation(config.playlistLength()); } else config.lastStation(lastStation-1);
   }
   sendCommand({PR_PLAY, config.lastStation()});
 }
@@ -269,7 +269,7 @@ void Player::prev() {
 void Player::next() {
   uint16_t lastStation = config.lastStation();
   if(config.getMode()==PM_WEB || !config.store.sdsnuffle){
-    if (lastStation == config.playlistLength()) config.lastStation(1); else config.lastStation(lastStation+1);
+    if (lastStation >= config.playlistLength()) { if(config.getMode()==PM_WEB) return; config.lastStation(1); } else config.lastStation(lastStation+1);
   }else{
     config.lastStation(random(1, config.playlistLength()));
   }

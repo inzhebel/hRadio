@@ -6,8 +6,8 @@
 <title>yoRadio</title>
 <link rel="icon" href="data:,">
 <style>
-:root{color-scheme:light dark;--bg:#eef0ec;--card:#fff;--ink:#1c211b;--dim:#5d665b;--line:#d3d8cf;--acc:#3f6212;--on:#fff;--lcd:#b9d13c;--lcdink:#1f2a06;--bad:#a32018}
-@media(prefers-color-scheme:dark){:root{--bg:#141713;--card:#1e221c;--ink:#e8ece4;--dim:#9ba597;--line:#353b32;--acc:#b9d13c;--on:#1a2104;--bad:#ff9a8f}}
+:root{color-scheme:light dark;--bg:#eef1f7;--card:#fff;--ink:#171c28;--dim:#586174;--line:#d0d6e3;--acc:#1c45d0;--lcd:#1c45d0;--lcdink:#fff;--bad:#a32018}
+@media(prefers-color-scheme:dark){:root{--bg:#11141c;--card:#1b202c;--ink:#e7eaf2;--dim:#9aa3b6;--line:#323a4c;--acc:#8caaff;--bad:#ff9a8f}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
@@ -19,9 +19,9 @@ button,input{font:inherit;color:inherit}
 button,.btn{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;min-height:42px}
 button:hover,.btn:hover{border-color:var(--acc)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-button.main{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}
+button.main{background:var(--lcd);border-color:var(--lcd);color:var(--lcdink);font-weight:600}
 button.bad{color:var(--bad)}
-.lcd{background:var(--lcd);color:var(--lcdink);border-radius:8px;border:6px solid #23271f;padding:12px 14px;font-family:ui-monospace,Consolas,monospace}
+.lcd{background:var(--lcd);color:var(--lcdink);border-radius:8px;border:6px solid #1d2230;padding:12px 14px;font-family:ui-monospace,Consolas,monospace}
 .lcd div{overflow-wrap:anywhere;min-height:1.45em}
 #name{font-size:20px;font-weight:700}
 .info{color:var(--dim);font-size:14px;margin:8px 0 14px;min-height:1.4em}

@@ -29,8 +29,6 @@
   #define DSQ_SEND_DELAY  pdMS_TO_TICKS(200)
 #endif
 
-#define SCROLL_GAP  4      // odstęp między końcem a początkiem przewijanego tekstu
-
 Display display;
 static LiquidCrystal_I2C lcd(SCREEN_ADDRESS, LCD_COLS, LCD_ROWS, I2C_SDA, I2C_SCL);
 static QueueHandle_t displayQueue = NULL;
@@ -76,15 +74,15 @@ void Display::resetQueue(){
   if(displayQueue!=NULL) xQueueReset(displayQueue);
 }
 
-/* ---------- linie i przewijanie ---------- */
+/* ---------- linie i strony ---------- */
 
 void Display::_setRaw(uint8_t row, const char *ascii) {
   Line &l = _line[row];
-  if(strcmp(l.text, ascii)==0) return;       // ten sam tekst: nie przerywaj przewijania
+  if(strcmp(l.text, ascii)==0) return;       // ten sam tekst: nie wracaj na początek
   strlcpy(l.text, ascii, sizeof(l.text));
   l.len = strlen(l.text);
   l.pos = 0;
-  l.next = millis() + LCD_SCROLL_DELAY;
+  l.next = millis() + LCD_PAGE_TIME;
 }
 
 void Display::_set(uint8_t row, const char *utf8) {
@@ -93,19 +91,32 @@ void Display::_set(uint8_t row, const char *utf8) {
   _setRaw(row, buf);
 }
 
+/* Koniec fragmentu zaczynającego się od pos: do 16 znaków, w miarę możności bez dzielenia słów. */
+static uint16_t pageEnd(const char *text, uint16_t len, uint16_t pos) {
+  uint16_t end = pos + LCD_COLS;
+  if(end >= len) return len;
+  if(text[end] == ' ') return end;
+  for(uint16_t i=end-1; i>pos; i--) if(text[i] == ' ') return i;
+  return end;                                // jedno słowo dłuższe niż ekran
+}
+
+/* Długi tekst jest pokazywany nieruchomymi fragmentami. Matryca LCD 1602 reaguje zbyt wolno
+   na płynne przesuwanie: kolejne położenia liter nakładają się na siebie. */
 void Display::_render() {
   for(uint8_t row=0; row<LCD_ROWS; row++){
     Line &l = _line[row];
-    const uint16_t total = l.len + SCROLL_GAP;
+    uint16_t end = pageEnd(l.text, l.len, l.pos);
     if(l.len > LCD_COLS && (int32_t)(millis() - l.next) >= 0){
-      l.pos = (l.pos + 1) % total;
-      l.next = millis() + (l.pos==0 ? LCD_SCROLL_DELAY : LCD_SCROLL_STEP);
+      l.pos = end;
+      while(l.pos < l.len && l.text[l.pos] == ' ') l.pos++;
+      if(l.pos >= l.len) l.pos = 0;
+      l.next = millis() + LCD_PAGE_TIME;
+      end = pageEnd(l.text, l.len, l.pos);
     }
     uint8_t cursor = 255;
     for(uint8_t col=0; col<LCD_COLS; col++){
-      uint16_t i = l.pos + col;
-      if(l.len > LCD_COLS) i %= total;
-      char c = i < l.len ? l.text[i] : ' ';
+      const uint16_t i = l.pos + col;
+      const char c = i < end ? l.text[i] : ' ';
       if(_shown[row][col] == c) continue;    // na I2C idą tylko zmienione znaki
       if(cursor != col) lcd.setCursor(col, row);
       lcd.write((uint8_t)c);

@@ -15,8 +15,7 @@
 //#define I2C_SDA             21
 //#define I2C_SCL             22
 //#define SCREEN_ADDRESS      0x27          /*  gdy ekran świeci, ale jest pusty, spróbuj 0x3F  */
-//#define LCD_SCROLL_DELAY    2000          /*  ms postoju przed przewijaniem długiego tekstu  */
-//#define LCD_SCROLL_STEP     350           /*  ms na znak  */
+//#define LCD_PAGE_TIME       2500          /*  ms na każdy fragment długiego tekstu  */
 
 /*  PRZETWORNIK I2S (PCM5102, MAX98357...)  */
 //#define I2S_DOUT            27            /*  DIN. 255, gdy używasz VS1053  */

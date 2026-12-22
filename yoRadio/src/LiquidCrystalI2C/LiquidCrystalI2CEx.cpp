@@ -243,11 +243,16 @@ inline void LiquidCrystal_I2C::command(uint8_t value) {
 /************ low level data pushing commands **********/
 
 // write either command or data
+// Cały znak idzie w jednej transmisji I2C zamiast w sześciu, więc ekran odświeża się kilka razy szybciej.
+// Przy 100 kHz bajt trwa ok. 90 us, czyli dłużej niż 37 us, których potrzebuje kontroler LCD.
 void LiquidCrystal_I2C::send(uint8_t value, uint8_t mode) {
-	uint8_t highnib=value&0xf0;
-	uint8_t lownib=(value<<4)&0xf0;
-       write4bits((highnib)|mode);
-	write4bits((lownib)|mode);
+	const uint8_t high = (value & 0xf0) | mode | _backlightval;
+	const uint8_t low  = ((value << 4) & 0xf0) | mode | _backlightval;
+	const uint8_t data[] = { high, (uint8_t)(high | En), high, low, (uint8_t)(low | En), low };
+	Wire.beginTransmission(_Addr);
+	Wire.write(data, sizeof(data));
+	Wire.endTransmission();
+	delayMicroseconds(50);
 }
 
 void LiquidCrystal_I2C::write4bits(uint8_t value) {
