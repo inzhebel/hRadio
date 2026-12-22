@@ -24,7 +24,8 @@ static OneButton button(ENC_BTNB, true, ENC_INTERNALPULLUP);
 
 static bool     selecting = false;       // trwa wybieranie stacji
 static uint32_t lastStep  = 0;           // czas ostatniego kroku na liście
-static bool     volumeGesture = false;   // gałkę obrócono, gdy była wciśnięta
+static bool     inVolume = false;        // widać ekran głośności
+static uint32_t volumeTime = 0;
 
 static void IRAM_ATTR readEncoderISR() { encoder.readEncoder_ISR(); }
 
@@ -44,18 +45,20 @@ static void closeMenu() {
 }
 
 static void openWifi() {
-  selecting = inMenu = false;
+  selecting = inMenu = inVolume = false;
   wifiMenuOpen();
 }
 
-static void onHold() {
-  if(wifiMenuActive()) { wifiMenuHold(); return; }
-  if(inMenu) { closeMenu(); return; }
-  if(!canPlay() || display.mode() == LOST) { openWifi(); return; }
+static void openVolume() {
   selecting = false;
-  inMenu = true;
-  menuOpen();
-  showMenu();
+  inVolume = true;
+  volumeTime = millis();
+  display.putRequest(NEWMODE, VOL);
+}
+
+static void closeVolume() {
+  inVolume = false;
+  display.putRequest(NEWMODE, PLAYER);
 }
 
 static void playSelected() {
@@ -78,23 +81,43 @@ static void stepStation(bool forward) {
 }
 
 static void stepVolume(int delta) {
-  selecting = false;
-  inMenu = false;
   delta = constrain(delta, -4, 4);       // szybki obrót przyspiesza, ale bez dużych skoków
   const int volume = constrain((int)config.store.volume + delta * config.store.volsteps, 0, 254);
+  volumeTime = millis();
   if(display.mode() != VOL) display.putRequest(NEWMODE, VOL);
   player.setVol((uint8_t)volume);
 }
 
+/* Krótkie naciśnięcie */
 static void onClick() {
   controlEvt_e id = EVT_ENCBTNB;
   pm.on_btn_click(id);
   if(id != EVT_ENCBTNB) return;
   if(wifiMenuActive()) { wifiMenuClick(); return; }
-  if(inMenu && menuOnWifi()) { openWifi(); return; }
-  if(inMenu) { if(menuClick()) showMenu(); else closeMenu(); return; }
+  if(inMenu) {
+    switch(menuClick()) {
+      case MENU_STAY:  showMenu(); break;
+      case MENU_CLOSE: closeMenu(); break;
+      case MENU_WIFI:  openWifi(); break;
+      case MENU_TRIAL: inMenu = false; wifiMenuTrial(); break;
+    }
+    return;
+  }
+  if(inVolume)  { closeVolume(); return; }
   if(selecting) { playSelected(); return; }
-  if(canPlay() && display.mode() != LOST) player.toggle();
+  if(!canPlay() || display.mode() == LOST) { openWifi(); return; }
+  inMenu = true;
+  menuOpen();
+  showMenu();
+}
+
+/* Długie naciśnięcie */
+static void onHold() {
+  if(wifiMenuActive()) { wifiMenuHold(); return; }
+  if(inMenu)   { closeMenu(); return; }
+  if(inVolume) { closeVolume(); return; }
+  if(!canPlay() || display.mode() == LOST) { openWifi(); return; }
+  openVolume();
 }
 
 void initControls() {
@@ -115,29 +138,27 @@ void loopControls() {
   const int8_t delta = encoder.encoderChanged();
   const bool pressed = digitalRead(ENC_BTNB) == LOW;
 
+  const int turn = pressed ? 0 : delta;    // ruch przy wciskaniu gałki jest przypadkowy
+
   if(wifiMenuActive()) {
-    if(delta != 0) wifiMenuTurn(delta);
+    if(turn) wifiMenuTurn(turn);
     button.tick();
     wifiMenuLoop();
+    if(wifiMenuTrialEnded()) { inMenu = true; menuOpenTest(); showMenu(); }
     return;
   }
 
-  if(!canPlay() || display.mode() == LOST) selecting = inMenu = false;
-  else if(delta != 0) {
-    if(pressed) { volumeGesture = true; stepVolume(delta); }
-    else if(inMenu) { menuTurn(delta > 0); showMenu(); }
-    else stepStation(delta > 0);
+  if(!canPlay() || display.mode() == LOST) selecting = inMenu = inVolume = false;
+  else if(turn) {
+    if(inMenu)        { menuTurn(turn > 0); showMenu(); }
+    else if(inVolume) stepVolume(turn);
+    else              stepStation(turn > 0);
   }
 
-  if(volumeGesture) {
-    // puszczenie gałki po regulacji głośności nie jest kliknięciem
-    button.reset();
-    if(!pressed) volumeGesture = false;
-  } else {
-    button.tick();
-  }
+  button.tick();
 
   if(inMenu && millis() - menuTime >= MENU_TIMEOUT) closeMenu();
+  if(inVolume && !pressed && millis() - volumeTime >= VOLUME_TIMEOUT) closeVolume();
 
 #if STATION_SELECT_DELAY > 0
   if(selecting && !pressed && millis() - lastStep >= STATION_SELECT_DELAY) playSelected();

@@ -104,8 +104,8 @@ void NetServer::_playlistSaved() {
 void NetServer::_systemJson(char *out, size_t size) {
   char name[MDNS_LENGTH*2];
   jsonText(config.store.mdnsname, name, sizeof(name));
-  snprintf(out, size, "{\"sys\":{\"ver\":\"%s\",\"ap\":%d,\"ip\":\"%s\",\"smartstart\":%d,\"volsteps\":%d,\"encacc\":%d,\"mdns\":\"%s\",\"apssid\":\"%s\"}}",
-       YOVERSION, network.status==SOFT_AP, WiFi.localIP().toString().c_str(), config.store.smartstart!=2, config.store.volsteps, config.store.encacc, name, AP_SSID);
+  snprintf(out, size, "{\"sys\":{\"ver\":\"%s\",\"ap\":%d,\"ip\":\"%s\",\"volsteps\":%d,\"encacc\":%d,\"mdns\":\"%s\",\"apssid\":\"%s\"}}",
+       YOVERSION, network.status==SOFT_AP, WiFi.localIP().toString().c_str(), config.store.volsteps, config.store.encacc, name, AP_SSID);
 }
 
 /* To samo co przez WebSocket, dla okienek logowania w telefonach, które WebSocketów nie obsługują. */
@@ -125,6 +125,11 @@ void NetServer::processQueue(){
   char text[BUFLEN*2];
   wsBuf[0]='\0';
   switch (request.type) {
+    case STARTERLIST:
+      config.writeStarterStations();
+      config.lastStation(1);
+      resumePlay = true;
+      // dalej jak po zapisaniu listy
     case PLAYLISTSAVED:
       _playlistSaved();
       strlcpy(wsBuf, "{\"playlist\":1}", sizeof(wsBuf));
@@ -180,7 +185,7 @@ void NetServer::processQueue(){
       snprintf(wsBuf, sizeof(wsBuf), "{\"bitrate\":%d,\"fmt\":\"%s\"}", config.station.bitrate, config.formatName());
       break;
     case MODE:
-      snprintf(wsBuf, sizeof(wsBuf), "{\"playing\":%d}", player.status() == PLAYING);
+      snprintf(wsBuf, sizeof(wsBuf), "{\"playing\":%d}", player.wantsPlay());
       telnet.info();
       break;
     case EQUALIZER:

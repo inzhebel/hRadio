@@ -21,17 +21,16 @@ Bez zmian zostały: dźwięk przez I2S lub VS1053, OTA i wtyczki.
 
 ## Obsługa
 
-| Ruch | Działanie |
-|---|---|
-| Obrót | Wybór stacji. Wskazana stacja włącza się 2 s po ostatnim obrocie |
-| Kliknięcie | Start/stop, a podczas wybierania: włączenie wskazanej stacji od razu |
-| Wciśnięcie i obrót | Głośność |
-| Przytrzymanie | Menu: adres IP, nazwa w sieci, Wi-Fi, krok głośności, tony niskie i wysokie, granie po starcie, restart |
+| Ruch | Podczas grania | W menu |
+|---|---|---|
+| Obrót | wybór stacji; włącza się 2 s po ostatnim obrocie | następna pozycja albo wartość |
+| Krótkie naciśnięcie | menu; przy wybieraniu stacji: włącz od razu | wybór |
+| Długie naciśnięcie | głośność (znika po 3 s bez ruchu) | wyjście |
 
-W menu obrót zmienia pozycję, a kliknięcie ją wybiera. Wartość w nawiasach `< 2 >` zmieniasz obrotem
-i zatwierdzasz kliknięciem. Przytrzymanie albo 20 s bezczynności zamyka menu.
+Radio gra zawsze, a po zerwaniu strumienia łączy się samo. Zatrzymać je można tylko na stronie WWW.
+Wartość w nawiasach `< 2 >` zmienia się obrotem i zatwierdza krótkim naciśnięciem.
 
-`#define STATION_SELECT_DELAY 0` wyłącza automatyczny wybór: stację zatwierdza wtedy tylko kliknięcie.
+`#define STATION_SELECT_DELAY 0` wyłącza automatyczny wybór stacji: zatwierdza ją wtedy tylko naciśnięcie.
 
 ## Podłączenie
 
@@ -62,7 +61,7 @@ w Ustawienia → Firmware.
 3. Wgraj szkic. Jeśli jest za duży, wybierz Partition Scheme „Minimal SPIFFS”
    (zmiana podziału pamięci kasuje listę stacji i sieci, więc najpierw pobierz kopię).
 4. Przy pierwszym uruchomieniu połącz radio z Wi-Fi (opis niżej).
-5. Otwórz adres radia (np. http://hradio.local/, jest też w menu pod przytrzymaniem gałki) i dodaj stacje albo wczytaj `playlist.csv`.
+5. Radio od razu gra pierwszą stację z listy startowej. Listę zmienisz na stronie http://hradio.local/ (adres jest też w menu: Informacje).
 
 ### Przejście z oryginalnego yoRadio
 
@@ -74,11 +73,10 @@ oryginał każe przeglądarce pamiętać stare pliki przez rok.
 
 Radio bez połączenia pokazuje menu Wi-Fi. W działającym radiu to samo menu otwiera kliknięcie pozycji „Sieć WiFi”.
 
-- **Użyj telefonu:** połącz telefon z siecią `hRadio` (hasło `12345987`). Strona radia powinna otworzyć się sama; jeśli nie,
+- **Telefonem:** połącz telefon z siecią `hRadio` (hasło `12345987`). Strona radia powinna otworzyć się sama; jeśli nie,
   otwórz http://192.168.4.1/. Wybierz sieć z listy i wpisz hasło. Radio od razu sprawdza, czy jest dobre.
-- **Wpisz ręcznie:** wybierz sieć i wpisz hasło gałką. Obrót szuka znaku, kliknięcie go wpisuje, przytrzymanie kasuje ostatni.
-  Wszystkie znaki są na jednej liście, a „GOTOWE” i „usuń znak” są między grupami i w lewo od „a”.
-- **Zapisane sieci:** połącz z wybraną albo ją usuń.
+- **Pokrętłem:** wybierz sieć i wpisz hasło. Znaki oraz „Wróć”, „Połącz” i „Usuń” leżą w jednym rzędzie.
+- **Znane sieci:** połącz z wybraną albo ją usuń.
 
 Kolejność na liście to pierwszeństwo: radio wybiera pierwszą zapisaną sieć o sygnale co najmniej -75 dBm, a gdy takiej nie ma,
 najsilniejszą. Sieć wybrana gałką staje się pierwsza. Po minucie bez połączenia radio wybiera sieć od nowa, a gdy żadnej nie widzi,
@@ -92,6 +90,7 @@ hasło do strony WWW oraz czasy (wybór stacji, zmiana tekstu, menu, ekran powit
 ## Zmiana strony WWW i napisów
 
 - Strona: edytuj `H-Radio-Mini/web/index.html`, potem uruchom `python3 H-Radio-Mini/web/build.py` i skompiluj szkic.
+- Lista startowa nowego radia: `H-Radio-Mini/stacje.csv`. Po zmianie też uruchom `build.py` (GitHub robi to sam).
 - Napisy na LCD: `H-Radio-Mini/src/core/texts.h`.
 - Lista stacji to plik z tabulatorami: `nazwa⇥adres⇥korekta głośności`. Korekty nie ma na stronie,
   ale zapis ją zachowuje.

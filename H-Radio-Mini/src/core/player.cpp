@@ -73,7 +73,6 @@ void Player::resetQueue(){
 }
 
 void Player::stopInfo() {
-  config.setSmartStart(0);
   netserver.requestOnChange(MODE, 0);
 }
 
@@ -92,7 +91,7 @@ void Player::_stop(bool alreadyStopped){
   log_i("%s called", __func__);
   _status = STOPPED;
   setOutputPins(false);
-  if(!_hasError) config.setTitle((display.mode()==LOST || display.mode()==UPDATING)?"":LANG::const_PlStopped);
+  if(!_hasError) config.setTitle((display.mode()==LOST || display.mode()==UPDATING)?"":_want?LANG::const_PlConnect:LANG::const_PlStopped);
   config.station.bitrate = 0;
   config.setBitrateFormat(BF_UNKNOWN);
   setDefaults();
@@ -108,7 +107,7 @@ void Player::_stop(bool alreadyStopped){
 void resetPlayer(){
   if(!config.store.watchdog) return;
   player.resetQueue();
-  player.sendCommand({PR_STOP, 0});
+  player.sendCommand({PR_STOP, 1});
   player.loop();
 }
 
@@ -123,8 +122,12 @@ void Player::loop() {
   playerRequestParams_t requestP;
   if(xQueueReceive(playerQueue, &requestP, isRunning()?PL_QUEUE_TICKS:PL_QUEUE_TICKS_ST)){
     switch (requestP.type){
-      case PR_STOP: _stop(); break;
+      case PR_STOP:                      // 0 = ktoś zatrzymał, 1 = strumień się skończył
+        if(requestP.payload == 0) _want = false; else _scheduleRetry();
+        _stop();
+        break;
       case PR_PLAY: {
+        _retries = 0;
         if (requestP.payload>0) {
           config.setLastStation((uint16_t)requestP.payload);
         }
@@ -146,7 +149,9 @@ void Player::loop() {
     }
   }
   Audio::loop();
-  if(!isRunning() && _status==PLAYING) _stop(true);
+  if(!isRunning() && _status==PLAYING) { _scheduleRetry(); _stop(true); }
+  // nie w trakcie wybierania stacji ani w menu, bo łączenie na chwilę blokuje gałkę
+  if(_want && _status==STOPPED && !lockOutput && display.mode()==PLAYER && (int32_t)(millis() - _retryAt) >= 0) _play(config.lastStation());
   if(_volTimer){
     if((millis()-_volTicks)>3000){
       config.saveVolume();
@@ -164,11 +169,12 @@ void Player::setOutputPins(bool isPlaying) {
 void Player::_play(uint16_t stationId) {
   log_i("%s called, stationId=%d", __func__, stationId);
   _hasError=false;
+  _want = true;
   setDefaults();
   _status = STOPPED;
   setOutputPins(false);
   
-  if(!config.prepareForPlaying(stationId)) return;
+  if(!config.prepareForPlaying(stationId)) { _want = false; return; }      // pusta lista
   _loadVol(config.store.volume);
   
   bool isConnected = false;
@@ -177,13 +183,15 @@ void Player::_play(uint16_t stationId) {
   connproc = true;
   if(isConnected){
     _status = PLAYING;
+    _playingSince = millis();
     config.configPostPlaying();
     setOutputPins(true);
     if (player_on_start_play) player_on_start_play();
     pm.on_start_play();
   }else{
     telnet.printf("##ERROR#:\tError connecting to %.128s\n", config.station.url);
-    snprintf(config.tmpBuf, sizeof(config.tmpBuf), "Error connecting to %.128s", config.station.url); setError();
+    setError("Stacja nie odpowiada, próbuję dalej");
+    _scheduleRetry();
     _stop(true);
   };
 }
@@ -203,8 +211,16 @@ void Player::next() {
   sendCommand({PR_PLAY, station + 1});
 }
 
+/* Kolejne próby co 5, 10, 20 i dalej co 30 s; po minucie grania liczymy od nowa. */
+void Player::_scheduleRetry() {
+  if(_status == PLAYING && millis() - _playingSince > 60000) _retries = 0;
+  static const uint8_t seconds[] = { 5, 10, 20, 30 };
+  _retryAt = millis() + seconds[_retries] * 1000UL;
+  if(_retries < 3) _retries++;
+}
+
 void Player::toggle() {
-  if (_status == PLAYING) {
+  if (_want) {
     sendCommand({PR_STOP, 0});
   } else {
     sendCommand({PR_PLAY, config.lastStation()});

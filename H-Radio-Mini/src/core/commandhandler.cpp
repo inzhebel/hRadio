@@ -58,9 +58,9 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid) {
   if (strEquals(command, "softap"))    { config.saveValue(&config.store.softapdelay, static_cast<uint8_t>(atoi(value))); return true; }
   if (strEquals(command, "mdnsname"))  { config.saveValue(config.store.mdnsname, value, MDNS_LENGTH); return true; }
   if (strEquals(command, "audioinfo"))  { config.saveValue(&config.store.audioinfo, static_cast<bool>(atoi(value))); return true; }
-  if (strEquals(command, "smartstart")) { uint8_t ss = atoi(value) == 1 ? 1 : 2; if (!player.isRunning() && ss == 1) ss = 0; config.setSmartStart(ss); return true; }
   if (strEquals(command, "balance") || strEquals(command, "ballance")) { config.setBalance(atoi(value)); return true; }
-  if (strEquals(command, "submitplaylist")) { netserver.resumePlay = player.isRunning(); player.sendCommand({PR_STOP, 0}); return true; }
+  if (strEquals(command, "submitplaylist")) { netserver.resumePlay = player.wantsPlay() || config.playlistLength() == 0; player.sendCommand({PR_STOP, 0}); return true; }
+  if (strEquals(command, "starterlist")) { player.sendCommand({PR_STOP, 0}); netserver.requestOnChange(STARTERLIST, 0); return true; }
 
   return false;
 }

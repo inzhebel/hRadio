@@ -122,6 +122,7 @@ progress{width:100%;accent-color:var(--acc)}
   <div class="bar">
     <label class="btn" tabindex="0" id="importLabel">Wczytaj z pliku<input type="file" id="import" accept=".csv,.txt" hidden></label>
     <a class="btn" href="/data/playlist.csv" download="playlist.csv">Pobierz kopię</a>
+    <button id="starter">Przywróć listę startową</button>
   </div>
 </section>
 
@@ -166,7 +167,6 @@ progress{width:100%;accent-color:var(--acc)}
   <div class="set"><label for="trebble">Tony wysokie</label><input type="range" id="trebble" min="-16" max="16"></div>
   <div class="set"><label for="balance">Balans lewo–prawo</label><input type="range" id="balance" min="-16" max="16"></div>
   <h2>Radio</h2>
-  <div class="set"><label for="smartstart">Graj od razu po włączeniu<small>jeśli grało przed wyłączeniem</small></label><input type="checkbox" id="smartstart"></div>
   <div class="set"><label for="volsteps">Jak szybko gałka zmienia głośność<small>1 = powoli, 20 = bardzo szybko</small></label><input type="number" id="volsteps" min="1" max="20"></div>
   <div class="bar"><button id="reboot">Uruchom radio ponownie</button></div>
   <details>
@@ -228,7 +228,6 @@ function system(s){
   $('wifiTitle').textContent=s.ap?'Podłącz radio do internetu':'Wi-Fi';
   $('wifiIntro').textContent=s.ap?'Wybierz z listy swoją domową sieć Wi-Fi, a potem wpisz jej hasło.':'Tu zmienisz sieć, z którą łączy się radio.';
   $('ver').textContent=`Wersja ${s.ver}, adres ${s.ip}`;
-  $('smartstart').checked=s.smartstart;
   for(const k of['volsteps','encacc','mdns'])if(document.activeElement!==$(k))$(k).value=s[k];
   if(first){tab(s.ap?'wifi':'radio');if(!s.ap)loadList()}
 }
@@ -286,6 +285,7 @@ $('saveList').onclick=()=>{
   if(!out.length){msg('Lista jest pusta. Dodaj co najmniej jedną stację.');return}
   sendList(out.join('\n')+'\n');
 };
+$('starter').onclick=()=>{if(confirm('Zastąpić całą listę stacji listą startową? Dodane przez Ciebie stacje znikną.')){msg('Przywracam listę startową…',true);send('starterlist')}};
 $('import').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   const t=await f.text();e.target.value='';
@@ -388,7 +388,6 @@ function restart(t){
   msg(t,true);bye=true;setTimeout(()=>location.reload(),12000);
 }
 $('mdns').onchange=e=>{const v=e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,'').replace(/^-+|-+$/g,'');e.target.value=v;if(v){send('mdnsname',v);msg('Nazwa zapisana. Zadziała po restarcie.')}};
-$('smartstart').onchange=e=>send('smartstart',e.target.checked?1:0);
 for(const k of['volsteps','encacc'])$(k).onchange=e=>{const i=e.target;i.value=Math.min(i.max,Math.max(i.min,parseInt(i.value)||0));send(k,i.value)};
 for(const k of['bass','middle','trebble','balance'])$(k).onchange=e=>send(k,e.target.value);
 let volWait;

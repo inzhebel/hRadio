@@ -64,7 +64,7 @@ struct config_t
   char      weatherlat[10];
   char      weatherlon[10];
   char      weatherkey[WEATHERKEY_LENGTH];
-  uint16_t  _reserved;
+  uint16_t  passwordStyle;   // w yoRadio nieużywane; bity 0-1 rozstaw liter, 2-3 długie naciśnięcie
   uint16_t  lastSdStation;
   bool      sdsnuffle;
   uint8_t   volsteps;
@@ -153,7 +153,10 @@ class Config {
     void removeNetwork(uint8_t index);
     void swapNetworks(uint8_t a, uint8_t b);
     bool saveWifiLine(const char* post);
-    void setSmartStart(uint8_t ss);
+    void writeStarterStations();
+    uint8_t passwordSpacing() { return store.passwordStyle & 3; }
+    uint8_t passwordHold()    { const uint8_t h = (store.passwordStyle >> 2) & 3; return h < 3 ? h : 0; }
+    void setPasswordStyle(uint8_t spacing, uint8_t hold) { saveValue(&store.passwordStyle, (uint16_t)(spacing | hold << 2)); }
     void setBitrateFormat(BitrateFormat fmt) { configFmt = fmt; }
     const char *formatName();
     void initPlaylist();

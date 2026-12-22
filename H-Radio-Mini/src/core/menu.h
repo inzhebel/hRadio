@@ -1,13 +1,16 @@
 #ifndef menu_h
 #define menu_h
 #include <stddef.h>
+#include <stdint.h>
 
-/* Menu na LCD: górny wiersz to nazwa pozycji, dolny to jej wartość.
-   Zmianami steruje controls.cpp, a rysuje display.cpp przez menuText(). */
-void menuOpen();                 // od pierwszej pozycji
-void menuTurn(bool forward);     // następna pozycja albo zmiana wartości
-bool menuClick();                // false = wyjście z menu
-bool menuOnWifi();               // wskazana jest sieć WiFi (kliknięcie otwiera wifimenu)
-void menuText(char *title, size_t titleSize, char *value, size_t valueSize);
+/* Menu na LCD. Górny wiersz: gdzie jesteś albo co zmieniasz; dolny: wskazana pozycja albo wartość.
+   Gałką steruje controls.cpp, rysuje display.cpp przez menuText(). */
+enum menuResult_e : uint8_t { MENU_STAY, MENU_CLOSE, MENU_WIFI, MENU_TRIAL };
+
+void menuOpen();
+void menuOpenTest();             // powrót z próby wpisywania hasła
+void menuTurn(bool forward);
+menuResult_e menuClick();
+void menuText(char *top, size_t topSize, char *bottom, size_t bottomSize);
 
 #endif

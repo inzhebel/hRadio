@@ -31,6 +31,10 @@ class Player: public Audio {
     void _play(uint16_t stationId);
     void _loadVol(uint8_t volume);
     bool _hasError;
+    volatile bool _want = false;     // ma grać; po zerwaniu strumienia radio próbuje samo
+    uint32_t _retryAt = 0, _playingSince = 0;
+    uint8_t  _retries = 0;
+    void _scheduleRetry();
   public:
     bool lockOutput = true;
     volatile bool connproc = true;
@@ -47,6 +51,7 @@ class Player: public Audio {
     void prev();
     void next();
     void toggle();
+    bool wantsPlay() { return _want; }
     void stepVol(bool up);
     void setVol(uint8_t volume);
     uint8_t volToI2S(uint8_t volume);

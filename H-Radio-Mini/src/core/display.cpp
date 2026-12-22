@@ -195,7 +195,7 @@ void Display::_drawMenu() {
   if(_mode == WIFIMENU) wifiMenuText(title, sizeof(title), value, sizeof(value));
   else menuText(title, sizeof(title), value, sizeof(value));
   _set(0, title);
-  _set(1, value);
+  if(_mode == WIFIMENU && wifiMenuRaw()) _setRaw(1, value); else _set(1, value);
 }
 
 void Display::_drawPlayer() {
@@ -252,7 +252,6 @@ void Display::_handle(const requestParams_t &request) {
       if(!online && newmode != UPDATING && newmode != WIFIMENU) { if(newmode == PLAYER) _start(); break; }   // bez sieci ekranem podstawowym jest menu WiFi
       const bool toPlayer = newmode == PLAYER && _mode != PLAYER;
       _mode = newmode;
-      if(newmode == VOL) timekeeper.waitAndReturnPlayer(3);
       if(newmode == STATIONS) timekeeper.waitAndReturnPlayer(30);
       _draw();
       if(toPlayer) pm.on_display_player();
@@ -265,7 +264,7 @@ void Display::_handle(const requestParams_t &request) {
       break;
     case NEWSTATION: if(_started && online && _mode == PLAYER) _draw(); break;
     case DRAWPLAYLIST: if(_mode == STATIONS) { timekeeper.waitAndReturnPlayer(30); _draw(); } break;
-    case DRAWVOL: if(_mode == VOL) { timekeeper.waitAndReturnPlayer(3); _draw(); } break;
+    case DRAWVOL: if(_mode == VOL) _draw(); break;
     default: break;
   }
 }

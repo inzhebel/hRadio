@@ -92,9 +92,7 @@ void setup() {
     setupOTA();
   #endif
   player.lockOutput=false;
-  if (network.takeResume() || config.store.smartstart == 1) {
-    player.sendCommand({PR_PLAY, config.lastStation()});
-  }
+  if (config.playlistLength() > 0) player.sendCommand({PR_PLAY, config.lastStation()});   // radio gra zawsze
   pm.on_end_setup();
 }
 

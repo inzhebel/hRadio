@@ -35,7 +35,7 @@ void TimeKeeper::waitAndReturnPlayer(uint8_t time_s){
 void TimeKeeper::_returnPlayer(){
   if(_returnPlayerTime>0 && millis()>=_returnPlayerTime){
     _returnPlayerTime = 0;
-    if(display.mode()==VOL || display.mode()==STATIONS) display.putRequest(NEWMODE, PLAYER);
+    if(display.mode()==STATIONS) display.putRequest(NEWMODE, PLAYER);
   }
 }
 

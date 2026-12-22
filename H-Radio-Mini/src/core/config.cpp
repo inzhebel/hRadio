@@ -8,6 +8,7 @@
 #include "timekeeper.h"
 #include "telnet.h"
 #include "texts.h"
+#include "stations.h"      // lista startowa wygenerowana ze stacje.csv
 #include <cstddef>
 
 Config config;
@@ -99,16 +100,26 @@ bool Config::prepareForPlaying(uint16_t stationId){
   netserver.requestOnChange(MODE, 0);
   netserver.loop();
   netserver.loop();
-  if(store.smartstart!=2)
-    setSmartStart(0);
   return true;
 }
 void Config::configPostPlaying(){
-  if(store.smartstart!=2) setSmartStart(1);
   if(strcmp(station.title, LANG::const_PlConnect)==0) setTitle("");   // gra: do czasu tytułu ekran pokazuje format
   netserver.requestOnChange(MODE, 0);
 }
+void Config::writeStarterStations() {
+  File file = SPIFFS.open(PLAYLIST_PATH, "w");
+  if (!file) return;
+  file.print(starter_stations);
+  file.close();
+}
+
 void Config::initPlaylistMode(){
+  if (playlistLength() == 0 && !SPIFFS.exists(PLAYLIST_PATH)) {
+    BOOTLOG("Brak listy stacji: wpisuje liste startowa");
+    writeStarterStations();
+    indexPlaylist();
+    store.lastStation = 0;
+  }
   initPlaylist();
   const uint16_t cs = playlistLength();
   uint16_t station = store.lastStation;
@@ -159,7 +170,7 @@ void Config::reset(){
 void Config::setDefaults() {
   store.config_set = 4262;
   store.version = CONFIG_VERSION;
-  store.volume = 12;
+  store.volume = 64;
   store.balance = 0;
   store.trebble = 0;
   store.middle = 0;
@@ -189,7 +200,7 @@ void Config::setDefaults() {
   strlcpy(store.weatherlat,"55.7512", 10);
   strlcpy(store.weatherlon,"37.6184", 10);
   strlcpy(store.weatherkey,"", WEATHERKEY_LENGTH);
-  store._reserved = 0;
+  store.passwordStyle = 0;
   store.lastSdStation = 0;
   store.sdsnuffle = false;
   store.volsteps = 2;
@@ -241,10 +252,6 @@ void Config::setTone(int8_t bass, int8_t middle, int8_t trebble) {
   saveValue(&store.trebble, trebble);
   player.setTone(store.bass, store.middle, store.trebble);
   netserver.requestOnChange(EQUALIZER, 0);
-}
-
-void Config::setSmartStart(uint8_t ss) {
-  saveValue(&store.smartstart, ss);
 }
 
 void Config::setBalance(int8_t balance) {
@@ -592,7 +599,6 @@ void Config::bootInfo() {
     BOOTLOG("audio:\t\t%s (%d, %d, %d, %d, %s)", "VS1053", VS1053_CS, VS1053_DCS, VS1053_DREQ, VS1053_RST, VS_HSPI?"true":"false");
   }
   BOOTLOG("audioinfo:\t%s", store.audioinfo?"true":"false");
-  BOOTLOG("smartstart:\t%d", store.smartstart);
   BOOTLOG("softapdelay:\t%d", store.softapdelay);
   BOOTLOG("encoder:\tl=%d, b=%d, r=%d, pullup=%s", ENC_BTNL, ENC_BTNB, ENC_BTNR, ENC_INTERNALPULLUP?"true":"false");
   BOOTLOG("------------------------------------------------");

@@ -15,8 +15,6 @@ class MyNetwork {
     void begin();
     void loop();
     void setWifiParams();
-    void resumeAfterRestart();            // po restarcie i połączeniu graj dalej
-    bool takeResume();
     // zlecenia ze strony WWW; wykonuje je loop(), żeby WiFi obsługiwało jedno zadanie
     void requestScan()               { scanReady = false; _scanWanted = true; }
     void requestConnect(const char *ssid, const char *password);

@@ -3,11 +3,10 @@
 #include "common.h"
 
 /* Jedna gałka (enkoder z przyciskiem):
-     obrót               - wybór stacji
-     wciśnięcie + obrót  - głośność
-     kliknięcie          - start/stop, a podczas wybierania: zatwierdzenie stacji
-     przytrzymanie       - menu (adres IP, ustawienia); w menu: wyjście
-     bez połączenia      - gałka obsługuje menu WiFi (wifimenu.cpp) */
+     obrót                - wybór stacji (w menu: następna pozycja)
+     krótkie naciśnięcie  - menu (w menu: wybór; przy wybieraniu stacji: włącz od razu)
+     długie naciśnięcie   - głośność (w menu: wyjście)
+     bez połączenia gałka obsługuje menu WiFi (wifimenu.cpp) */
 void initControls();
 void loopControls();
 void setEncAcceleration(uint16_t acc);

@@ -83,7 +83,7 @@ void audio_id3data(const char *info){  //id3 metadata
 }
 
 void audio_eof_stream(const char *info){
-  player.sendCommand({PR_STOP, 0});
+  player.sendCommand({PR_STOP, 1});
 }
 
 #endif

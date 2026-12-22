@@ -22,13 +22,6 @@
 MyNetwork network;
 static DNSServer dns;      // w sieci początkowej każdy adres prowadzi do radia, więc telefon sam otwiera stronę
 
-/* Przetrwa ESP.restart(), ale nie wyłączenie zasilania. */
-#define RESUME_MARK 0x48526164
-RTC_NOINIT_ATTR static uint32_t resumeMark;
-
-void MyNetwork::resumeAfterRestart() { resumeMark = RESUME_MARK; }
-bool MyNetwork::takeResume() { const bool r = resumeMark == RESUME_MARK; resumeMark = 0; return r; }
-
 void MyNetwork::WiFiReconnected(WiFiEvent_t event, WiFiEventInfo_t info){
   if(network.switching || !network.beginReconnect) return;
   network.beginReconnect = false;
@@ -43,7 +36,7 @@ void MyNetwork::WiFiLostConnection(WiFiEvent_t event, WiFiEventInfo_t info){
   if(!network.beginReconnect){
     Serial.println("Lost connection, reconnecting...");
     network._lostAt = millis();
-    network.lostPlaying = player.isRunning();
+    network.lostPlaying = player.wantsPlay();
     if (network.lostPlaying) { player.lockOutput = true; player.sendCommand({PR_STOP, 0}); }
     if(!wifiMenuActive()) display.putRequest(NEWMODE, LOST);
   }
@@ -177,7 +170,6 @@ void MyNetwork::_webRequests() {
     else {
       // działające radio: zapisz i zacznij od nowa; przy złym haśle wróci do poprzedniej sieci
       config.putNetworkFirst(_newSsid, _newPassword);
-      if(player.isRunning()) resumeAfterRestart();
       delay(500);
       ESP.restart();
     }
@@ -196,7 +188,6 @@ void MyNetwork::loop() {
   if(status == SOFT_AP) { if(config.ssidsCount > 0) _waitForKnown(); return; }
   // sieć nie wraca od minuty: zacznij od nowa, żeby móc wybrać inną z zapisanych
   if(beginReconnect && !switching && !wifiMenuActive() && millis() - _lostAt > WIFI_LOST_RESTART){
-    if(lostPlaying) resumeAfterRestart();
     ESP.restart();
   }
 }
