@@ -187,7 +187,7 @@ void Display::_start() {
   _started = true;
   if (network.status != CONNECTED && network.status != SDREADY) {
     char buf[80];
-    snprintf(buf, sizeof(buf), "AP: %s", apSsid);
+    snprintf(buf, sizeof(buf), "WiFi: %s", apSsid);
     _set(0, buf);
     snprintf(buf, sizeof(buf), "hasło: %s, strona: %s", apPassword, WiFi.softAPIP().toString().c_str());
     _set(1, buf);

@@ -41,9 +41,10 @@ void Config::init() {
   }
   if(store.version>CONFIG_VERSION) store.version=1;
   while(store.version!=CONFIG_VERSION) _setupVersion();
-  // domyślna nazwa z yoRadio; własnej nazwy użytkownika nie ruszamy
+  // domyślne nazwy z yoRadio i z wersji 1.0.0; własnej nazwy użytkownika nie ruszamy
   snprintf(tmpBuf, sizeof(tmpBuf), "yoradio-%x", (unsigned int)getChipId());
-  if(strcmp(store.mdnsname, tmpBuf)==0) saveValue(store.mdnsname, APP_HOST, MDNS_LENGTH);
+  if(strcmp(store.mdnsname, tmpBuf)==0 || strcmp(store.mdnsname, "h-radio-mini")==0)
+    saveValue(store.mdnsname, APP_HOST, MDNS_LENGTH);
   BOOTLOG("CONFIG_VERSION\t%d", store.version);
   store.play_mode = store.play_mode & 0b11;
   if(store.play_mode>1) store.play_mode=PM_WEB;

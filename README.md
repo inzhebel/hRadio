@@ -9,12 +9,13 @@ Zmodyfikowana i uproszczona wersja [ёRadio](https://github.com/e2002/yoradio) 0
 
 - Tylko ekran LCD 1602 z konwerterem I2C. Kod pozostałych wyświetlaczy, dotyku i Nextion usunięty.
 - Tylko jedna gałka. Przyciski, drugi enkoder i pilot IR usunięte.
+- Bez integracji z Home Assistant.
 - Bez zegara, synchronizacji czasu, RTC, pogody i wygaszacza.
 - Jedna strona WWW po polsku, wbudowana w firmware. Nie trzeba osobno wgrywać plików do SPIFFS.
 - Polskie znaki na LCD są zamieniane na litery bez ogonków, a długie teksty dzielone na fragmenty (`LCD_PAGE_TIME`).
 - Gdy stacja nie podaje tytułu, druga linia pokazuje format i jakość, np. `MP3 128 kb/s`.
 
-Bez zmian zostały: dźwięk przez I2S lub VS1053, karta SD, MQTT, Home Assistant, telnet, OTA i wtyczki.
+Bez zmian zostały: dźwięk przez I2S lub VS1053, karta SD, MQTT, telnet, OTA i wtyczki.
 
 ## Obsługa
 
@@ -53,9 +54,9 @@ i podciągnij linie do 3,3 V.
    Potrzebny jest pakiet ESP32 w wersji 2.0.0 lub nowszej. Dodatkowe biblioteki nie są potrzebne.
 3. Wgraj szkic. Jeśli jest za duży, wybierz Partition Scheme „Minimal SPIFFS”
    (zmiana podziału pamięci kasuje listę stacji i sieci, więc najpierw pobierz kopię).
-4. Przy pierwszym uruchomieniu połącz się z siecią `H-Radio Mini` (hasło `12345987`), otwórz
+4. Przy pierwszym uruchomieniu połącz się z siecią `hRadio` (hasło `12345987`), otwórz
    http://192.168.4.1/ i podaj swoje Wi-Fi.
-5. Otwórz adres radia (np. http://h-radio-mini.local/, jest też w menu pod przytrzymaniem gałki) i dodaj stacje albo wczytaj `playlist.csv`.
+5. Otwórz adres radia (np. http://hradio.local/, jest też w menu pod przytrzymaniem gałki) i dodaj stacje albo wczytaj `playlist.csv`.
 
 ### Przejście z oryginalnego yoRadio
 
@@ -70,10 +71,9 @@ oryginał każe przeglądarce pamiętać stare pliki przez rok.
 - Lista stacji to plik z tabulatorami: `nazwa⇥adres⇥korekta głośności`. Korekty nie ma na stronie,
   ale zapis ją zachowuje.
 
-## MQTT i Home Assistant
+## MQTT
 
-Skopiuj `examples/mqttoptions.h` do `H-Radio-Mini/` i uzupełnij. Integracja jest w katalogu `HA/`
-(do `custom_components/yoradio`), przykład konfiguracji w `HA/example_configuration.yaml`.
+Skopiuj `examples/mqttoptions.h` do `H-Radio-Mini/` i uzupełnij.
 
 Polecenia na `<temat>/command`: `prev`, `next`, `toggle`, `stop`, `start`, `volm`, `volp`, `vol 120`, `play 3`,
 `turnon`, `turnoff`, `reboot`. Większość działa też w adresie, np. `http://<adres>/?play=3`.
