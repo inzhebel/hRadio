@@ -1,7 +1,7 @@
 #ifndef myoptions_h
 #define myoptions_h
 
-/* Skopiuj ten plik do katalogu yoRadio/ (obok yoRadio.ino) i wpisz swoje piny. */
+/* Skopiuj ten plik do katalogu H-Radio-Mini/ (obok H-Radio-Mini.ino) i wpisz swoje piny. */
 
 /*  GAŁKA (enkoder z przyciskiem) - wymagane  */
 #define ENC_BTNL              32            /*  CLK. Jeśli gałka działa odwrotnie, zamień ENC_BTNL z ENC_BTNR */

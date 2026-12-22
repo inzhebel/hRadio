@@ -179,7 +179,7 @@ void Telnet::printf(uint8_t id, const char *format, ...) {
 
 void Telnet::on_connect(const char* str, uint8_t clientId) {
   Serial.printf("Telnet: [%d] %s connected\n", clientId, str);
-  print(clientId, "\nWelcome to ёRadio!\n(Use ^] + q  to disconnect.)\n> ");
+  print(clientId, "\nWelcome to " APP_NAME "!\n(Use ^] + q  to disconnect.)\n> ");
 }
 
 void Telnet::info() {

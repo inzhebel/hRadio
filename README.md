@@ -1,7 +1,9 @@
-# yoRadio LCD1602
+# H-Radio Mini
 
-Radio internetowe na ESP32 z ekranem LCD 1602 (I2C) i jedną gałką.
-Uproszczony fork [ёRadio](https://github.com/e2002/yoradio) (e2002), zrobiony z wersji 0.9.720.
+*by inz.hebel*
+
+Małe radio internetowe na ESP32, bez głośników, z wyjściem audio, z ekranem LCD 1602 (I2C) i jedną gałką.
+Zmodyfikowana i uproszczona wersja [ёRadio](https://github.com/e2002/yoradio) 0.9.720 autorstwa e2002.
 
 ## Co się różni od oryginału
 
@@ -45,15 +47,15 @@ i podciągnij linie do 3,3 V.
 
 ## Kompilacja
 
-1. Skopiuj `examples/myoptions.h` do `yoRadio/` i wpisz swoje piny. Plik z oryginalnego yoRadio też zadziała:
+1. Skopiuj `examples/myoptions.h` do `H-Radio-Mini/` i wpisz swoje piny. Plik z oryginalnego yoRadio też zadziała:
    zbędne ustawienia są pomijane, a gałka opisana jako `ENC2_*` zostanie rozpoznana.
-2. Otwórz `yoRadio/yoRadio.ino` w Arduino IDE i wybierz płytkę „ESP32 Dev Module”.
+2. Otwórz `H-Radio-Mini/H-Radio-Mini.ino` w Arduino IDE i wybierz płytkę „ESP32 Dev Module”.
    Potrzebny jest pakiet ESP32 w wersji 2.0.0 lub nowszej. Dodatkowe biblioteki nie są potrzebne.
 3. Wgraj szkic. Jeśli jest za duży, wybierz Partition Scheme „Minimal SPIFFS”
    (zmiana podziału pamięci kasuje listę stacji i sieci, więc najpierw pobierz kopię).
-4. Przy pierwszym uruchomieniu połącz się z siecią `yoRadioAP` (hasło `12345987`), otwórz
+4. Przy pierwszym uruchomieniu połącz się z siecią `H-Radio Mini` (hasło `12345987`), otwórz
    http://192.168.4.1/ i podaj swoje Wi-Fi.
-5. Otwórz adres radia i dodaj stacje albo wczytaj `playlist.csv`.
+5. Otwórz adres radia (np. http://h-radio-mini.local/, jest też w menu pod przytrzymaniem gałki) i dodaj stacje albo wczytaj `playlist.csv`.
 
 ### Przejście z oryginalnego yoRadio
 
@@ -63,14 +65,14 @@ oryginał każe przeglądarce pamiętać stare pliki przez rok.
 
 ## Zmiana strony WWW i napisów
 
-- Strona: edytuj `yoRadio/web/index.html`, potem uruchom `python3 yoRadio/web/build.py` i skompiluj szkic.
-- Napisy na LCD: `yoRadio/src/core/texts.h`.
+- Strona: edytuj `H-Radio-Mini/web/index.html`, potem uruchom `python3 H-Radio-Mini/web/build.py` i skompiluj szkic.
+- Napisy na LCD: `H-Radio-Mini/src/core/texts.h`.
 - Lista stacji to plik z tabulatorami: `nazwa⇥adres⇥korekta głośności`. Korekty nie ma na stronie,
   ale zapis ją zachowuje.
 
 ## MQTT i Home Assistant
 
-Skopiuj `examples/mqttoptions.h` do `yoRadio/` i uzupełnij. Integracja jest w katalogu `HA/`
+Skopiuj `examples/mqttoptions.h` do `H-Radio-Mini/` i uzupełnij. Integracja jest w katalogu `HA/`
 (do `custom_components/yoradio`), przykład konfiguracji w `HA/example_configuration.yaml`.
 
 Polecenia na `<temat>/command`: `prev`, `next`, `toggle`, `stop`, `start`, `volm`, `volp`, `vol 120`, `play 3`,

@@ -25,6 +25,9 @@
 #ifndef DSP_TASK_DELAY
   #define DSP_TASK_DELAY pdMS_TO_TICKS(10)
 #endif
+#ifndef SPLASH_TIME
+  #define SPLASH_TIME 1500      // ms ekranu powitalnego
+#endif
 #ifndef DSQ_SEND_DELAY
   #define DSQ_SEND_DELAY  pdMS_TO_TICKS(200)
 #endif
@@ -53,9 +56,10 @@ void Display::init() {
   lcd.init();
   lcd.backlight();
   memset(_shown, ' ', sizeof(_shown));
-  _set(0, "yoRadio");
-  _set(1, "");
+  _set(0, APP_NAME);
+  _set(1, APP_AUTHOR);
   _render();
+  delay(SPLASH_TIME);
   displayQueue = xQueueCreate( 8, sizeof( requestParams_t ) );
   while(displayQueue==NULL){;}
   _createDspTask();
@@ -183,9 +187,9 @@ void Display::_start() {
   _started = true;
   if (network.status != CONNECTED && network.status != SDREADY) {
     char buf[80];
-    snprintf(buf, sizeof(buf), "WiFi: %s", apSsid);
+    snprintf(buf, sizeof(buf), "AP: %s", apSsid);
     _set(0, buf);
-    snprintf(buf, sizeof(buf), "hasło: %s, strona: http://%s", apPassword, WiFi.softAPIP().toString().c_str());
+    snprintf(buf, sizeof(buf), "hasło: %s, strona: %s", apPassword, WiFi.softAPIP().toString().c_str());
     _set(1, buf);
     _mode = PLAYER;
     _ready = true;

@@ -12,7 +12,7 @@
 #include "commandhandler.h"
 #include "timekeeper.h"
 #include "lcdtext.h"
-#include "webpage.h"      // strona WWW wygenerowana z yoRadio/web/index.html
+#include "webpage.h"      // strona WWW wygenerowana z H-Radio-Mini/web/index.html
 
 #ifndef NSQ_SEND_DELAY
   #define NSQ_SEND_DELAY       pdMS_TO_TICKS(300)
@@ -25,7 +25,7 @@ NetServer netserver;
 AsyncWebServer webserver(80);
 AsyncWebSocket websocket("/ws");
 
-const char emergency_form[] PROGMEM = R"(<!DOCTYPE html><meta charset="utf-8"><title>yoRadio</title>
+const char emergency_form[] PROGMEM = R"(<!DOCTYPE html><meta charset="utf-8"><title>H-Radio Mini</title>
 <form method="POST" action="/update" enctype="multipart/form-data">
   <label for="f">Plik firmware (.bin)</label> <input type="file" id="f" accept=".bin" name="update">
   <input type="submit" value="Wgraj">

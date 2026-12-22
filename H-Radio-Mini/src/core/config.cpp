@@ -41,6 +41,9 @@ void Config::init() {
   }
   if(store.version>CONFIG_VERSION) store.version=1;
   while(store.version!=CONFIG_VERSION) _setupVersion();
+  // domyślna nazwa z yoRadio; własnej nazwy użytkownika nie ruszamy
+  snprintf(tmpBuf, sizeof(tmpBuf), "yoradio-%x", (unsigned int)getChipId());
+  if(strcmp(store.mdnsname, tmpBuf)==0) saveValue(store.mdnsname, APP_HOST, MDNS_LENGTH);
   BOOTLOG("CONFIG_VERSION\t%d", store.version);
   store.play_mode = store.play_mode & 0b11;
   if(store.play_mode>1) store.play_mode=PM_WEB;
@@ -67,8 +70,7 @@ void Config::_setupVersion(){
       saveValue(&store.screensaverTimeout, (uint16_t)20);
       break;
     case 2:
-      snprintf(tmpBuf, MDNS_LENGTH, "yoradio-%x", (unsigned int)getChipId());
-      saveValue(store.mdnsname, tmpBuf, MDNS_LENGTH);
+      saveValue(store.mdnsname, APP_HOST, MDNS_LENGTH);
       saveValue(&store.skipPlaylistUpDown, false);
       break;
     case 3:
@@ -340,7 +342,7 @@ void Config::setDefaults() {
   store.screensaverEnabled = false;
   store.screensaverTimeout = 20;
   store.screensaverBlank = false;
-  snprintf(store.mdnsname, MDNS_LENGTH, "yoradio-%x", (unsigned int)getChipId());
+  strlcpy(store.mdnsname, APP_HOST, MDNS_LENGTH);
   store.skipPlaylistUpDown = false;
   store.screensaverPlayingEnabled = false;
   store.screensaverPlayingTimeout = 5;
@@ -474,7 +476,7 @@ bool Config::loadStation(uint16_t ls) {
   if (cs == 0) {
     memset(station.url, 0, BUFLEN);
     memset(station.name, 0, BUFLEN);
-    strncpy(station.name, "yoRadio", BUFLEN);
+    strncpy(station.name, APP_NAME, BUFLEN);
     station.ovol = 0;
     return false;
   }
@@ -697,7 +699,8 @@ void Config::sleepForAfter(uint16_t sf, uint16_t sa){
 
 void Config::bootInfo() {
   BOOTLOG("************************************************");
-  BOOTLOG("*               ёPadio v%s                *", YOVERSION);
+  BOOTLOG("  %s %s %s", APP_NAME, YOVERSION, APP_AUTHOR);
+  BOOTLOG("  na podstawie yoRadio 0.9.720 (github.com/e2002/yoradio)");
   BOOTLOG("************************************************");
   BOOTLOG("------------------------------------------------");
   BOOTLOG("arduino:\t%d", ARDUINO);
