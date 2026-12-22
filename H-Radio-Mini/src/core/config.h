@@ -160,6 +160,8 @@ class Config {
     void bootInfo();
     void initPlaylistMode();
     void reset();
+    void forgetWifi();
+    void factoryReset();
     void waitConnection();
     char * ipToStr(IPAddress ip);
     bool prepareForPlaying(uint16_t stationId);

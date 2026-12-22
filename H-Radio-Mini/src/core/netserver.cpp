@@ -124,8 +124,8 @@ void NetServer::processQueue(){
       return;
     case GETSYSTEM:
       jsonText(config.store.mdnsname, text, sizeof(text));
-      snprintf(wsBuf, sizeof(wsBuf), "{\"sys\":{\"ver\":\"%s\",\"ap\":%d,\"ip\":\"%s\",\"smartstart\":%d,\"volsteps\":%d,\"encacc\":%d,\"mdns\":\"%s\"}}",
-               YOVERSION, network.status==SOFT_AP, WiFi.localIP().toString().c_str(), config.store.smartstart!=2, config.store.volsteps, config.store.encacc, text);
+      snprintf(wsBuf, sizeof(wsBuf), "{\"sys\":{\"ver\":\"%s\",\"ap\":%d,\"ip\":\"%s\",\"smartstart\":%d,\"volsteps\":%d,\"encacc\":%d,\"mdns\":\"%s\",\"apssid\":\"%s\"}}",
+               YOVERSION, network.status==SOFT_AP, WiFi.localIP().toString().c_str(), config.store.smartstart!=2, config.store.volsteps, config.store.encacc, text, AP_SSID);
       break;
     case GETABOUT:
       snprintf(wsBuf, sizeof(wsBuf), "{\"about\":{\"chip\":\"%s\",\"rev\":%d,\"cores\":%d,\"mhz\":%d,\"flash\":%u,\"psram\":%u,\"heap\":%u,\"block\":%u,\"fs\":%u,\"fsused\":%u,\"core\":\"%d.%d.%d\",\"up\":%u,"
@@ -194,6 +194,9 @@ void NetServer::onWsMessage(void *arg, uint8_t *data, size_t len, uint8_t client
   if (strcmp(_wscmd, "trebble") == 0) { config.setTone(config.store.bass, config.store.middle, atoi(_wsval)); return; }
   if (strcmp(_wscmd, "middle") == 0)  { config.setTone(config.store.bass, atoi(_wsval), config.store.trebble); return; }
   if (strcmp(_wscmd, "bass") == 0)    { config.setTone(atoi(_wsval), config.store.middle, config.store.trebble); return; }
+  // tylko ze strony WWW, żeby nie dało się skasować radia samym otwarciem adresu
+  if (strcmp(_wscmd, "forgetwifi") == 0)   { config.forgetWifi(); return; }
+  if (strcmp(_wscmd, "factoryreset") == 0) { config.factoryReset(); return; }
   cmd.exec(_wscmd, _wsval, clientId);
 }
 

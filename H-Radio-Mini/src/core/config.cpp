@@ -134,6 +134,23 @@ template <class T> int Config::eepromRead(int ee, T& value) {
   return i;
 }
 
+/* Usuwa zapisane sieci WiFi: po restarcie radio utworzy sieć początkową AP_SSID. */
+void Config::forgetWifi(){
+  SPIFFS.remove(SSIDS_PATH);
+  saveValue(&store.lastSSID, (uint8_t)0);
+  delay(500);
+  ESP.restart();
+}
+
+/* Stan jak po pierwszym wgraniu: bez sieci, stacji i ustawień. */
+void Config::factoryReset(){
+  SPIFFS.remove(SSIDS_PATH);
+  SPIFFS.remove(PLAYLIST_PATH);
+  SPIFFS.remove(INDEX_PATH);
+  SPIFFS.remove(TMP_PATH);
+  reset();
+}
+
 void Config::reset(){
   setDefaults();
   delay(500);

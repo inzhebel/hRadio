@@ -61,7 +61,6 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid) {
   if (strEquals(command, "smartstart")) { uint8_t ss = atoi(value) == 1 ? 1 : 2; if (!player.isRunning() && ss == 1) ss = 0; config.setSmartStart(ss); return true; }
   if (strEquals(command, "balance") || strEquals(command, "ballance")) { config.setBalance(atoi(value)); return true; }
   if (strEquals(command, "submitplaylist")) { netserver.resumePlay = player.isRunning(); player.sendCommand({PR_STOP, 0}); return true; }
-  if (strEquals(command, "reset"))      { config.reset(); return true; }
 
   return false;
 }

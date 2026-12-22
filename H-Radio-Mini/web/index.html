@@ -115,8 +115,13 @@ progress{width:100%;accent-color:var(--acc)}
     <div class="set"><label for="mdns">Nazwa w sieci<small>adres nazwa.local, działa po restarcie</small></label><input type="text" id="mdns" maxlength="23" autocapitalize="off"></div>
     <h2>Firmware</h2>
     <p id="ver"></p>
-    <div class="bar"><label class="btn" tabindex="0" id="fwLabel">Wgraj plik .bin<input type="file" id="fw" accept=".bin" hidden></label><button id="reboot">Uruchom ponownie</button><button id="reset" class="bad">Ustawienia fabryczne</button></div>
+    <div class="bar"><label class="btn" tabindex="0" id="fwLabel">Wgraj plik .bin<input type="file" id="fw" accept=".bin" hidden></label><button id="reboot">Uruchom ponownie</button></div>
     <progress id="fwbar" max="100" value="0" hidden></progress>
+  </div>
+  <div id="wipe">
+    <h2>Przywracanie</h2>
+    <p>Usunięcie sieci Wi-Fi zostawia stacje i ustawienia. Ustawienia fabryczne kasują wszystko.</p>
+    <div class="bar"><button id="forget" class="bad">Usuń sieci Wi-Fi</button><button id="reset" class="bad">Ustawienia fabryczne</button></div>
   </div>
   <h2>O urządzeniu</h2>
   <dl id="about"></dl>
@@ -159,7 +164,7 @@ function apply(d){
 }
 function system(s){
   const first=!sys;sys=s;
-  $('nav').hidden=!!s.ap;$('online').hidden=!!s.ap;
+  $('nav').hidden=!!s.ap;$('online').hidden=$('wipe').hidden=!!s.ap;
   $('ver').textContent=`Wersja ${s.ver}, adres ${s.ip}`;
   $('smartstart').checked=s.smartstart;
   for(const k of['volsteps','encacc','mdns'])if(document.activeElement!==$(k))$(k).value=s[k];
@@ -277,7 +282,13 @@ for(const k of['bass','middle','trebble','balance'])$(k).onchange=e=>send(k,e.ta
 let volWait;
 $('volume').oninput=e=>{dragVol=Date.now();volText();if(!volWait)volWait=setTimeout(()=>{volWait=0;send('volume',$('volume').value)},120)};
 $('reboot').onclick=()=>{send('reboot');restart('Radio uruchamia się ponownie.')};
-$('reset').onclick=()=>{if(confirm('Przywrócić ustawienia fabryczne? Lista stacji i sieci Wi-Fi zostaną.')){send('reset');restart('Ustawienia przywrócone. Radio uruchamia się ponownie.')}};
+function wipe(cmd,question,done){
+  if(!confirm(question))return;
+  send(cmd);bye=true;
+  msg(done+' Radio uruchamia się ponownie. Połącz się z siecią '+sys.apssid+' i otwórz http://192.168.4.1',true);
+}
+$('forget').onclick=()=>wipe('forgetwifi','Usunąć wszystkie zapisane sieci Wi-Fi? Trzeba będzie podać je od nowa.','Sieci usunięte.');
+$('reset').onclick=()=>wipe('factoryreset','Skasować WSZYSTKO: stacje, sieci Wi-Fi i ustawienia? Jeśli nie masz kopii listy stacji, najpierw ją pobierz.','Radio skasowane.');
 $('fw').onchange=e=>{
   const f=e.target.files[0];if(!f)return;e.target.value='';
   if(!confirm('Wgrać firmware z pliku '+f.name+'?'))return;
