@@ -1,0 +1,45 @@
+name: Kompilacja
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ESP32_CORE: 3.3.12
+  # Minimal SPIFFS: 1,9 MB na program i aktualizacja przez stronę WWW
+  FQBN: esp32:esp32:esp32:PartitionScheme=min_spiffs
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - uses: actions/cache@v4
+        with:
+          path: ~/.arduino15
+          key: esp32-${{ env.ESP32_CORE }}
+      - name: Pakiet ESP32
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config set network.connection_timeout 600s
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@$ESP32_CORE
+      - name: Kompilacja
+        run: |
+          set -o pipefail
+          arduino-cli compile --fqbn "$FQBN" --output-dir build H-Radio-Mini 2>&1 | tee build.log
+          grep -E "^(Sketch uses|Global variables)" build.log >> "$GITHUB_STEP_SUMMARY" || true
+          version=$(sed -nE 's/^#define YOVERSION +"([^"]+)".*/\1/p' H-Radio-Mini/src/core/options.h)
+          mkdir firmware && cp build/H-Radio-Mini.ino.bin "firmware/H-Radio-Mini-$version.bin"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: firmware/*.bin

@@ -48,7 +48,13 @@ i podciągnij linie do 3,3 V.
 
 ## Kompilacja
 
-1. Skopiuj `examples/myoptions.h` do `H-Radio-Mini/` i wpisz swoje piny. Plik z oryginalnego yoRadio też zadziała:
+**Gotowy plik z GitHuba:** po każdej zmianie w `main` GitHub sam kompiluje program z pinami z `H-Radio-Mini/myoptions.h`.
+Plik `.bin` pobierzesz w zakładce Actions (ostatnia kompilacja → Artifacts → `firmware`), rozpakujesz i wgrasz na stronie radia
+w Ustawienia → Firmware.
+
+**Samodzielnie w Arduino IDE:**
+
+1. Wpisz swoje piny w `H-Radio-Mini/myoptions.h` (wszystkie opcje: `examples/myoptions.h`). Plik z oryginalnego yoRadio też zadziała:
    zbędne ustawienia są pomijane, a gałka opisana jako `ENC2_*` zostanie rozpoznana.
 2. Otwórz `H-Radio-Mini/H-Radio-Mini.ino` w Arduino IDE i wybierz płytkę „ESP32 Dev Module”.
    Potrzebny jest pakiet ESP32 w wersji 2.0.0 lub nowszej. Dodatkowe biblioteki nie są potrzebne.

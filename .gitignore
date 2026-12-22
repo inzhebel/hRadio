@@ -1,0 +1,10 @@
+# hasła i kopie z radia
+wifi.csv
+tempwifi.csv
+playlist.csv
+# wyniki kompilacji
+build/
+*.bin
+*.elf
+*.map
+__pycache__/
