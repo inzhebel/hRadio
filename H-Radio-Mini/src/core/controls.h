@@ -6,7 +6,8 @@
      obrót               - wybór stacji
      wciśnięcie + obrót  - głośność
      kliknięcie          - start/stop, a podczas wybierania: zatwierdzenie stacji
-     przytrzymanie       - menu (adres IP, ustawienia); w menu: wyjście */
+     przytrzymanie       - menu (adres IP, ustawienia); w menu: wyjście
+     bez połączenia      - gałka obsługuje menu WiFi (wifimenu.cpp) */
 void initControls();
 void loopControls();
 void setEncAcceleration(uint16_t acc);

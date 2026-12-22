@@ -8,6 +8,7 @@
 #include "core/network.h"
 #include "core/netserver.h"
 #include "core/controls.h"
+#include "core/wifimenu.h"
 #include "core/optionschecker.h"
 #include "core/timekeeper.h"
 
@@ -76,6 +77,7 @@ void setup() {
   if (network.status != CONNECTED) {
     netserver.begin();
     initControls();
+    wifiMenuOpen();
     display.putRequest(DSP_START);
     while(!display.ready()) delay(10);
     return;
@@ -90,7 +92,7 @@ void setup() {
     setupOTA();
   #endif
   player.lockOutput=false;
-  if (config.store.smartstart == 1) {
+  if (network.takeResume() || config.store.smartstart == 1) {
     player.sendCommand({PR_PLAY, config.lastStation()});
   }
   pm.on_end_setup();
@@ -106,6 +108,7 @@ void loop() {
 #endif
   }
   loopControls();
+  network.loop();
   #ifdef NETSERVER_LOOP1
   netserver.loop();
   #endif

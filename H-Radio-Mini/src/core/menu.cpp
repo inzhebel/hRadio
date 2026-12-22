@@ -19,6 +19,8 @@ static bool editable(uint8_t i) { return i == MI_VOLSTEP || i == MI_BASS || i ==
 
 void menuOpen() { item = MI_IP; editing = false; }
 
+bool menuOnWifi() { return item == MI_WIFI; }
+
 void menuTurn(bool forward) {
   const int d = forward ? 1 : -1;
   if(!editing) { item = (item + MI_COUNT + d) % MI_COUNT; return; }

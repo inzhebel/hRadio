@@ -10,6 +10,7 @@
 #include "lcdtext.h"
 #include "texts.h"
 #include "menu.h"
+#include "wifimenu.h"
 #include "../pluginsManager/pluginsManager.h"
 #include "../LiquidCrystalI2C/LiquidCrystalI2CEx.h"
 
@@ -190,8 +191,9 @@ void Display::_drawStation() {
 }
 
 void Display::_drawMenu() {
-  char title[32], value[64];
-  menuText(title, sizeof(title), value, sizeof(value));
+  char title[40], value[128];
+  if(_mode == WIFIMENU) wifiMenuText(title, sizeof(title), value, sizeof(value));
+  else menuText(title, sizeof(title), value, sizeof(value));
   _set(0, title);
   _set(1, value);
 }
@@ -212,7 +214,8 @@ void Display::_draw() {
     case PLAYER:   _drawPlayer(); break;
     case VOL:      _drawVolume(); break;
     case STATIONS: _drawStation(); break;
-    case MENU:     _drawMenu(); break;
+    case MENU:
+    case WIFIMENU: _drawMenu(); break;
     case LOST:     _set(0, LANG::const_Lost);   _set(1, LANG::const_LostSub); break;
     case UPDATING: _set(0, LANG::const_Update); _set(1, LANG::const_UpdateSub); break;
   }
@@ -221,12 +224,8 @@ void Display::_draw() {
 void Display::_start() {
   _started = true;
   if (network.status != CONNECTED) {
-    char buf[120];
-    snprintf(buf, sizeof(buf), "WiFi: %s", AP_SSID);
-    _set(0, buf);
-    snprintf(buf, sizeof(buf), "%s%s, strona: %s", sizeof(AP_PASSWORD)>1 ? "hasło: " : "bez hasła", AP_PASSWORD, WiFi.softAPIP().toString().c_str());
-    _set(1, buf);
-    _mode = PLAYER;
+    _mode = WIFIMENU;
+    _draw();
     _ready = true;
     return;
   }
@@ -238,7 +237,6 @@ void Display::_start() {
 }
 
 void Display::_handle(const requestParams_t &request) {
-  // w trybie punktu dostępowego na ekranie zostają dane do konfiguracji WiFi
   const bool online = network.status == CONNECTED;
   switch (request.type){
     case BOOTSTRING: {
@@ -251,7 +249,7 @@ void Display::_handle(const requestParams_t &request) {
     case NEWMODE: {
       const displayMode_e newmode = (displayMode_e)request.payload;
       if(!_started) break;
-      if(!online && newmode != UPDATING) { if(newmode == PLAYER) _start(); break; }
+      if(!online && newmode != UPDATING && newmode != WIFIMENU) { if(newmode == PLAYER) _start(); break; }   // bez sieci ekranem podstawowym jest menu WiFi
       const bool toPlayer = newmode == PLAYER && _mode != PLAYER;
       _mode = newmode;
       if(newmode == VOL) timekeeper.waitAndReturnPlayer(3);

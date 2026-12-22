@@ -6,6 +6,7 @@
 #include "display.h"
 #include "network.h"
 #include "menu.h"
+#include "wifimenu.h"
 #include "../pluginsManager/pluginsManager.h"
 #include "../OneButton/OneButton.h"
 #include "../yoEncoder/yoEncoder.h"
@@ -42,9 +43,15 @@ static void closeMenu() {
   display.putRequest(NEWMODE, PLAYER);
 }
 
+static void openWifi() {
+  selecting = inMenu = false;
+  wifiMenuOpen();
+}
+
 static void onHold() {
+  if(wifiMenuActive()) { wifiMenuHold(); return; }
   if(inMenu) { closeMenu(); return; }
-  if(!canPlay() || display.mode() == LOST) return;
+  if(!canPlay() || display.mode() == LOST) { openWifi(); return; }
   selecting = false;
   inMenu = true;
   menuOpen();
@@ -83,11 +90,12 @@ static void onClick() {
   controlEvt_e id = EVT_ENCBTNB;
   pm.on_btn_click(id);
   if(id != EVT_ENCBTNB) return;
+  if(wifiMenuActive()) { wifiMenuClick(); return; }
+  if(inMenu && menuOnWifi()) { openWifi(); return; }
   if(inMenu) { if(menuClick()) showMenu(); else closeMenu(); return; }
   if(selecting) { playSelected(); return; }
   if(canPlay() && display.mode() != LOST) player.toggle();
 }
-
 
 void initControls() {
   encoder.begin();
@@ -106,6 +114,13 @@ void loopControls() {
 
   const int8_t delta = encoder.encoderChanged();
   const bool pressed = digitalRead(ENC_BTNB) == LOW;
+
+  if(wifiMenuActive()) {
+    if(delta != 0) wifiMenuTurn(delta);
+    button.tick();
+    wifiMenuLoop();
+    return;
+  }
 
   if(!canPlay() || display.mode() == LOST) selecting = inMenu = false;
   else if(delta != 0) {

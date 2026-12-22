@@ -7,83 +7,100 @@
 #include "netserver.h"
 #include "player.h"
 #include "timekeeper.h"
+#include "wifimenu.h"
+#include "wifichoice.h"
 #include "../pluginsManager/pluginsManager.h"
 
-#ifndef WIFI_ATTEMPTS
-  #define WIFI_ATTEMPTS  16
+#ifndef WIFI_GOOD_SIGNAL
+  #define WIFI_GOOD_SIGNAL  -75      // dBm; słabsza sieć ustępuje następnym z listy
+#endif
+#ifndef WIFI_LOST_RESTART
+  #define WIFI_LOST_RESTART 60000    // ms bez połączenia do ponownego wyboru sieci
 #endif
 
 MyNetwork network;
 
+/* Przetrwa ESP.restart(), ale nie wyłączenie zasilania. */
+#define RESUME_MARK 0x48526164
+RTC_NOINIT_ATTR static uint32_t resumeMark;
+
+void MyNetwork::resumeAfterRestart() { resumeMark = RESUME_MARK; }
+bool MyNetwork::takeResume() { const bool r = resumeMark == RESUME_MARK; resumeMark = 0; return r; }
+
 void MyNetwork::WiFiReconnected(WiFiEvent_t event, WiFiEventInfo_t info){
+  if(network.switching || !network.beginReconnect) return;
   network.beginReconnect = false;
   player.lockOutput = false;
   delay(100);
-  display.putRequest(NEWMODE, PLAYER);
+  if(!wifiMenuActive()) display.putRequest(NEWMODE, PLAYER);
   if (network.lostPlaying) player.sendCommand({PR_PLAY, config.lastStation()});
 }
 
 void MyNetwork::WiFiLostConnection(WiFiEvent_t event, WiFiEventInfo_t info){
+  if(network.switching) return;
   if(!network.beginReconnect){
-    Serial.printf("Lost connection, reconnecting to %s...\n", config.ssids[config.store.lastSSID-1].ssid);
+    Serial.println("Lost connection, reconnecting...");
+    network._lostAt = millis();
     network.lostPlaying = player.isRunning();
     if (network.lostPlaying) { player.lockOutput = true; player.sendCommand({PR_STOP, 0}); }
-    display.putRequest(NEWMODE, LOST);
+    if(!wifiMenuActive()) display.putRequest(NEWMODE, LOST);
   }
   network.beginReconnect = true;
-  WiFi.reconnect();
+  if(!wifiMenuActive()) WiFi.reconnect();   // próby łączenia blokują szukanie sieci w menu
 }
 
-bool MyNetwork::wifiBegin(bool silent){
-  uint8_t ls = (config.store.lastSSID == 0 || config.store.lastSSID > config.ssidsCount) ? 0 : config.store.lastSSID - 1;
-  uint8_t startedls = ls;
-  uint8_t errcnt = 0;
-  //WiFi.mode(WIFI_STA);
-  while (true) {
-    if(!silent){
-      Serial.printf("##[BOOT]#\tAttempt to connect to %s\n", config.ssids[ls].ssid);
-      Serial.print("##[BOOT]#\t");
-      display.putRequest(BOOTSTRING, ls);
+/* Siła sygnału każdej zapisanej sieci (najlepszy nadajnik); 0 = nie widać. */
+static void knownSignals(int count, int8_t *rssi) {
+  for(uint8_t k=0; k<config.ssidsCount; k++){
+    rssi[k] = 0;
+    for(int i=0; i<count; i++){
+      if(WiFi.SSID(i) != config.ssids[k].ssid) continue;
+      const int8_t r = WiFi.RSSI(i);
+      if(rssi[k]==0 || r > rssi[k]) rssi[k] = r;
     }
-    //WiFi.disconnect(true, true); //disconnect & erase internal credentials https://github.com/e2002/yoradio/pull/164/commits/89d8b4450dde99cd7930b84bb14d81dab920b879
-    //delay(100);
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(config.ssids[ls].ssid, config.ssids[ls].password);
-    while (WiFi.status() != WL_CONNECTED) {
-      if(!silent) Serial.print(".");
-      delay(500);
-      if(REAL_LEDBUILTIN!=255 && !silent) digitalWrite(REAL_LEDBUILTIN, !digitalRead(REAL_LEDBUILTIN));
-      errcnt++;
-      if (errcnt > WIFI_ATTEMPTS) {
-        errcnt = 0;
-        ls++;
-        if (ls > config.ssidsCount - 1) ls = 0;
-        if(!silent) Serial.println();
-        WiFi.mode(WIFI_OFF);
-        break;
-      }
-    }
-    if (WiFi.status() != WL_CONNECTED && ls == startedls) {
-      return false; break;
-    }
-    if (WiFi.status() == WL_CONNECTED) {
-      config.setLastSSID(ls + 1);
-      return true; break;
-    }
+  }
+}
+
+bool MyNetwork::_connect(uint8_t index, uint32_t timeout) {
+  Serial.printf("##[BOOT]#\tAttempt to connect to %s\n##[BOOT]#\t", config.ssids[index].ssid);
+  display.putRequest(BOOTSTRING, index);
+  WiFi.begin(config.ssids[index].ssid, config.ssids[index].password[0] ? config.ssids[index].password : NULL);
+  for(uint32_t start = millis(); millis() - start < timeout; ){
+    if(WiFi.status() == WL_CONNECTED) { config.setLastSSID(index + 1); return true; }
+    Serial.print(".");
+    if(REAL_LEDBUILTIN!=255) digitalWrite(REAL_LEDBUILTIN, !digitalRead(REAL_LEDBUILTIN));
+    delay(500);
+  }
+  Serial.println();
+  WiFi.disconnect();
+  delay(100);
+  return false;
+}
+
+bool MyNetwork::_connectBest() {
+  WiFi.mode(WIFI_STA);
+  // z kilku nadajników o tej samej nazwie wybierz najsilniejszy
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+  int count = WiFi.scanNetworks();
+  if(count <= 0) count = WiFi.scanNetworks();
+  int8_t rssi[WIFI_MAX];
+  uint8_t order[WIFI_MAX];
+  knownSignals(count, rssi);
+  WiFi.scanDelete();
+  wifiOrder(rssi, config.ssidsCount, WIFI_GOOD_SIGNAL, order);
+  for(uint8_t n=0; n<config.ssidsCount; n++){
+    const uint8_t i = order[n];
+    if(_connect(i, rssi[i] ? 12000 : 5000)) return true;
+    if(rssi[i]) _failed |= 1 << i;
   }
   return false;
 }
 
-#define DBGAP false
-
 void MyNetwork::begin() {
   BOOTLOG("network.begin");
   config.initNetwork();
-  if (config.ssidsCount == 0 || DBGAP) {
-    raiseSoftAP();
-    return;
-  }
-  if(!wifiBegin()){
+  if (config.ssidsCount == 0 || !_connectBest()) {
     raiseSoftAP();
     Serial.println("##[BOOT]#\tdone");
     return;
@@ -96,6 +113,42 @@ void MyNetwork::begin() {
   
   if (network_on_connect) network_on_connect();
   pm.on_connect();
+}
+
+/* Radio bez połączenia, ale z zapisanymi sieciami: co 30 s sprawdza, czy któraś się pojawiła
+   (np. router wstaje po zaniku prądu dłużej niż radio). Nie przeszkadza w konfiguracji. */
+void MyNetwork::_waitForKnown() {
+  static bool scanning = false;
+  static uint32_t last = 0;
+  if(!wifiMenuIdle() || WiFi.softAPgetStationNum() > 0) { scanning = false; last = millis(); return; }
+  if(!scanning){
+    if(millis() - last < 30000) return;
+    last = millis();
+    WiFi.scanDelete();
+    WiFi.scanNetworks(true);
+    scanning = true;
+    return;
+  }
+  const int count = WiFi.scanComplete();
+  if(count == WIFI_SCAN_RUNNING && millis() - last < 15000) return;
+  scanning = false;
+  if(count <= 0) return;
+  int8_t rssi[WIFI_MAX];
+  knownSignals(count, rssi);
+  WiFi.scanDelete();
+  for(uint8_t i=0; i<config.ssidsCount; i++){
+    // sieć, z którą już się nie udało (np. złe hasło), próbuj dopiero po 5 minutach
+    if(rssi[i] && (!(_failed & (1 << i)) || millis() > 300000)) ESP.restart();
+  }
+}
+
+void MyNetwork::loop() {
+  if(status == SOFT_AP) { if(config.ssidsCount > 0) _waitForKnown(); return; }
+  // sieć nie wraca od minuty: zacznij od nowa, żeby móc wybrać inną z zapisanych
+  if(beginReconnect && !switching && !wifiMenuActive() && millis() - _lostAt > WIFI_LOST_RESTART){
+    if(lostPlaying) resumeAfterRestart();
+    ESP.restart();
+  }
 }
 
 void MyNetwork::setWifiParams(){

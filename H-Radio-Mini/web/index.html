@@ -95,7 +95,7 @@ progress{width:100%;accent-color:var(--acc)}
 
 <section id="settings" hidden>
   <h2>Sieci Wi-Fi</h2>
-  <p>Radio łączy się z pierwszą dostępną. Zapisanie uruchamia je ponownie.</p>
+  <p>Radio wybiera pierwszą sieć z listy, która ma dobry sygnał. Zapisanie uruchamia je ponownie.</p>
   <div id="nets"></div>
   <div class="bar"><button id="addNet">Dodaj sieć</button><button id="saveNets" class="main">Zapisz sieci</button></div>
   <div class="bar">
@@ -237,10 +237,11 @@ async function loadNets(){
   $('nets').replaceChildren(...(nets.length?nets:[{ssid:'',pass:''}]).map(netRow));
 }
 function netRow(n){
-  const r=el('div',{className:'row'}),s=el('input',{type:'text',value:n.ssid,maxLength:29,placeholder:'Nazwa sieci',autocapitalize:'off'}),p=el('input',{type:'password',maxLength:39,placeholder:n.ssid?'Hasło bez zmian':'Hasło',autocomplete:'new-password'});
+  const r=el('div',{className:'row'}),s=el('input',{type:'text',value:n.ssid,maxLength:32,placeholder:'Nazwa sieci',autocapitalize:'off'}),p=el('input',{type:'password',maxLength:63,placeholder:n.ssid?'Hasło bez zmian':'Hasło',autocomplete:'new-password'});
   s.setAttribute('aria-label','Nazwa sieci');p.setAttribute('aria-label','Hasło');
   r.old=n;const d=el('button',{textContent:'Usuń',className:'bad'});d.onclick=()=>r.remove();
-  r.append(s,p,el('div',{},d));return r;
+  const u=el('button',{textContent:'Wyżej'});u.onclick=()=>r.previousElementSibling&&r.previousElementSibling.before(r);
+  r.append(s,p,el('div',{},u,d));return r;
 }
 $('addNet').onclick=()=>{if($('nets').children.length>=5){msg('Radio pamięta najwyżej 5 sieci.');return}const r=netRow({ssid:'',pass:''});$('nets').append(r);r.querySelector('input').focus()};
 $('saveNets').onclick=async()=>{

@@ -61,8 +61,7 @@ w Ustawienia → Firmware.
    Potrzebny jest pakiet ESP32 w wersji 2.0.0 lub nowszej. Dodatkowe biblioteki nie są potrzebne.
 3. Wgraj szkic. Jeśli jest za duży, wybierz Partition Scheme „Minimal SPIFFS”
    (zmiana podziału pamięci kasuje listę stacji i sieci, więc najpierw pobierz kopię).
-4. Przy pierwszym uruchomieniu połącz się z siecią `hRadio` (hasło `12345987`), otwórz
-   http://192.168.4.1/ i podaj swoje Wi-Fi.
+4. Przy pierwszym uruchomieniu połącz radio z Wi-Fi (opis niżej).
 5. Otwórz adres radia (np. http://hradio.local/, jest też w menu pod przytrzymaniem gałki) i dodaj stacje albo wczytaj `playlist.csv`.
 
 ### Przejście z oryginalnego yoRadio
@@ -70,6 +69,19 @@ w Ustawienia → Firmware.
 Zapisz najpierw `http://<adres>/data/playlist.csv` i `http://<adres>/data/wifi.csv`. Przy tym samym podziale
 pamięci lista stacji, sieci i ustawienia powinny zostać. Po wgraniu odśwież stronę przez Ctrl+F5:
 oryginał każe przeglądarce pamiętać stare pliki przez rok.
+
+## Wi-Fi
+
+Radio bez połączenia pokazuje menu Wi-Fi. W działającym radiu to samo menu otwiera kliknięcie pozycji „Sieć WiFi”.
+
+- **Użyj telefonu:** połącz telefon z siecią `hRadio` (hasło `12345987`) i otwórz http://192.168.4.1/.
+- **Wpisz ręcznie:** wybierz sieć i wpisz hasło gałką. Obrót wybiera znak, kliknięcie go dodaje, przytrzymanie zmienia
+  zestaw (a, A, 1, #). W lewo od pierwszego znaku są: GOTOWE, usuń znak, anuluj.
+- **Zapisane sieci:** połącz z wybraną albo ją usuń.
+
+Kolejność na liście to pierwszeństwo: radio wybiera pierwszą zapisaną sieć o sygnale co najmniej -75 dBm, a gdy takiej nie ma,
+najsilniejszą. Sieć wybrana gałką staje się pierwsza. Po minucie bez połączenia radio wybiera sieć od nowa, a gdy żadnej nie widzi,
+sprawdza co 30 s, czy któraś wróciła.
 
 ## Opcje kompilacji
 

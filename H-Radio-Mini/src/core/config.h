@@ -107,10 +107,13 @@ struct station_t
   int  ovol;
 };
 
+#define WIFI_MAX        5
+#define WIFI_PASS_SIZE  64      // hasło WPA: do 63 znaków
+
 struct neworkItem
 {
-  char ssid[30];
-  char password[40];
+  char ssid[33];
+  char password[WIFI_PASS_SIZE];
 };
 
 class Config {
@@ -118,7 +121,7 @@ class Config {
     config_t store;
     station_t station;
     BitrateFormat configFmt = BF_UNKNOWN;
-    neworkItem ssids[5];
+    neworkItem ssids[WIFI_MAX];
     uint8_t ssidsCount;
     uint16_t vuThreshold;
     char      tmpBuf[BUFLEN];
@@ -146,6 +149,8 @@ class Config {
     bool loadStation(uint16_t station);
     bool initNetwork();
     bool saveWifi();
+    void putNetworkFirst(const char *ssid, const char *password);
+    void removeNetwork(uint8_t index);
     bool saveWifiLine(const char* post);
     void setSmartStart(uint8_t ss);
     void setBitrateFormat(BitrateFormat fmt) { configFmt = fmt; }
@@ -196,6 +201,7 @@ class Config {
       return chipId;
     }
   private:
+    void _writeNetworks();
     template <class T> int eepromWrite(int ee, const T& value);
     template <class T> int eepromRead(int ee, T& value);
     void setDefaults();

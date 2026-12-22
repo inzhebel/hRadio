@@ -7,6 +7,7 @@
 void menuOpen();                 // od pierwszej pozycji
 void menuTurn(bool forward);     // następna pozycja albo zmiana wartości
 bool menuClick();                // false = wyjście z menu
+bool menuOnWifi();               // wskazana jest sieć WiFi (kliknięcie otwiera wifimenu)
 void menuText(char *title, size_t titleSize, char *value, size_t valueSize);
 
 #endif

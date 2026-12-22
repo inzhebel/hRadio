@@ -476,13 +476,40 @@ bool Config::parseSsid(const char* line, char* ssid, char* pass) {
   char *tmpe;
   tmpe = strstr(line, "\t");
   if (tmpe == NULL) return false;
-  uint16_t pos = tmpe - line;
-  if (pos > 29 || strlen(line) > 71) return false;
-  memset(ssid, 0, 30);
+  const size_t pos = tmpe - line;
+  size_t len = strlen(tmpe + 1);
+  while (len && (tmpe[len] == '\r' || tmpe[len] == '\n')) len--;
+  if (pos == 0 || pos > 32 || len >= WIFI_PASS_SIZE) return false;
   strlcpy(ssid, line, pos + 1);
-  memset(pass, 0, 40);
-  strlcpy(pass, line + pos + 1, strlen(line) - pos);
+  strlcpy(pass, tmpe + 1, len + 1);
   return true;
+}
+
+/* Zapamiętuje sieć jako pierwszą (najważniejszą); gdy lista jest pełna, wypada ostatnia. */
+void Config::putNetworkFirst(const char *ssid, const char *password) {
+  neworkItem item;
+  strlcpy(item.ssid, ssid, sizeof(item.ssid));
+  strlcpy(item.password, password, sizeof(item.password));
+  uint8_t at = 0;
+  while (at < ssidsCount && strcmp(ssids[at].ssid, item.ssid) != 0) at++;
+  if (at == ssidsCount) { if (ssidsCount < WIFI_MAX) ssidsCount++; else at = WIFI_MAX - 1; }
+  for (; at > 0; at--) ssids[at] = ssids[at-1];
+  ssids[0] = item;
+  _writeNetworks();
+}
+
+void Config::removeNetwork(uint8_t index) {
+  if (index >= ssidsCount) return;
+  for (uint8_t i = index; i + 1 < ssidsCount; i++) ssids[i] = ssids[i+1];
+  ssidsCount--;
+  _writeNetworks();
+}
+
+void Config::_writeNetworks() {
+  File file = SPIFFS.open(SSIDS_PATH, "w");
+  if (!file) return;
+  for (uint8_t i = 0; i < ssidsCount; i++) file.printf("%s\t%s\n", ssids[i].ssid, ssids[i].password);
+  file.close();
 }
 
 bool Config::saveWifiLine(const char* post){
@@ -510,12 +537,13 @@ bool Config::initNetwork() {
   if (!file || file.isDirectory()) {
     return false;
   }
-  char ssidval[30], passval[40];
+  char ssidval[33], passval[WIFI_PASS_SIZE];
+  ssidsCount = 0;
   uint8_t c = 0;
-  while (file.available() && c < 5) {
+  while (file.available() && c < WIFI_MAX) {
     if (parseSsid(file.readStringUntil('\n').c_str(), ssidval, passval)) {
-      strlcpy(ssids[c].ssid, ssidval, 30);
-      strlcpy(ssids[c].password, passval, 40);
+      strlcpy(ssids[c].ssid, ssidval, sizeof(ssids[c].ssid));
+      strlcpy(ssids[c].password, passval, sizeof(ssids[c].password));
       ssidsCount++;
       c++;
     }
