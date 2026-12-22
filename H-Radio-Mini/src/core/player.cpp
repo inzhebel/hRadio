@@ -3,7 +3,6 @@
 #include "config.h"
 #include "telnet.h"
 #include "display.h"
-#include "sdmanager.h"
 #include "netserver.h"
 #include "timekeeper.h"
 #include "texts.h"
@@ -36,14 +35,10 @@ QueueHandle_t playerQueue;
 void Player::init() {
   Serial.print("##[BOOT]#\tplayer.init\t");
   playerQueue=NULL;
-  _resumeFilePos = 0;
   _hasError=false;
   playerQueue = xQueueCreate( 5, sizeof( playerRequestParams_t ) );
   setOutputPins(false);
   delay(50);
-#ifdef MQTT_ROOT_TOPIC
-  memset(burl, 0, MQTT_BURL_SIZE);
-#endif
   if(MUTE_PIN!=255) pinMode(MUTE_PIN, OUTPUT);
   #if I2S_DOUT!=255
     #if !I2S_INTERNAL
@@ -95,7 +90,6 @@ void Player::setError(const char *e){
 
 void Player::_stop(bool alreadyStopped){
   log_i("%s called", __func__);
-  if(config.getMode()==PM_SDCARD && !alreadyStopped) config.sdResumePos = player.getFilePos();
   _status = STOPPED;
   setOutputPins(false);
   if(!_hasError) config.setTitle((display.mode()==LOST || display.mode()==UPDATING)?"":LANG::const_PlStopped);
@@ -111,14 +105,6 @@ void Player::_stop(bool alreadyStopped){
   pm.on_stop_play();
 }
 
-void Player::initHeaders(const char *file) {
-  if(strlen(file)==0 || true) return; //TODO Read TAGs
-  connecttoFS(sdman,file);
-  eofHeader = false;
-  while(!eofHeader) Audio::loop();
-  //netserver.requestOnChange(SDPOS, 0);
-  setDefaults();
-}
 void resetPlayer(){
   if(!config.store.watchdog) return;
   player.resetQueue();
@@ -156,26 +142,6 @@ void Player::loop() {
         Audio::setVolume(volToI2S(requestP.payload));
         break;
       }
-      #ifdef USE_SD
-      case PR_CHECKSD: {
-        if(config.getMode()==PM_SDCARD){
-          if(!sdman.cardPresent()){
-            sdman.stop();
-            config.changeMode(PM_WEB);
-          }
-        }
-        break;
-      }
-      #endif
-      case PR_BURL: {
-      #ifdef MQTT_ROOT_TOPIC
-        if(strlen(burl)>0){
-          browseUrl();
-        }
-      #endif
-        break;
-      }
-          
       default: break;
     }
   }
@@ -187,12 +153,6 @@ void Player::loop() {
       _volTimer=false;
     }
   }
-  /*
-#ifdef MQTT_ROOT_TOPIC
-  if(strlen(burl)>0){
-    browseUrl();
-  }
-#endif*/
 }
 
 void Player::setOutputPins(bool isPlaying) {
@@ -207,23 +167,17 @@ void Player::_play(uint16_t stationId) {
   setDefaults();
   _status = STOPPED;
   setOutputPins(false);
-  remoteStationName = false;
   
   if(!config.prepareForPlaying(stationId)) return;
   _loadVol(config.store.volume);
   
   bool isConnected = false;
-  if(config.getMode()==PM_SDCARD && SDC_CS!=255){
-    isConnected=connecttoFS(sdman,config.station.url,config.sdResumePos==0?_resumeFilePos:config.sdResumePos-player.sd_min);
-  }else {
-    config.saveValue(&config.store.play_mode, static_cast<uint8_t>(PM_WEB));
-  }
   connproc = false;
-  if(config.getMode()==PM_WEB) isConnected=connecttohost(config.station.url);
+  isConnected=connecttohost(config.station.url);
   connproc = true;
   if(isConnected){
     _status = PLAYING;
-    config.configPostPlaying(stationId);
+    config.configPostPlaying();
     setOutputPins(true);
     if (player_on_start_play) player_on_start_play();
     pm.on_start_play();
@@ -234,46 +188,19 @@ void Player::_play(uint16_t stationId) {
   };
 }
 
-#ifdef MQTT_ROOT_TOPIC
-void Player::browseUrl(){
-  _hasError=false;
-  remoteStationName = true;
-  config.setDspOn(1);
-  resumeAfterUrl = _status==PLAYING;
-  setOutputPins(false);
-  config.setTitle(LANG::const_PlConnect);
-  if (connecttohost(burl)){
-    _status = PLAYING;
-    config.setTitle("");
-    netserver.requestOnChange(MODE, 0);
-    setOutputPins(true);
-    if (player_on_start_play) player_on_start_play();
-    pm.on_start_play();
-  }else{
-    telnet.printf("##ERROR#:\tError connecting to %.128s\n", burl);
-    snprintf(config.tmpBuf, sizeof(config.tmpBuf), "Error connecting to %.128s", burl); setError();
-    _stop(true);
-  }
-  //memset(burl, 0, MQTT_BURL_SIZE);
-}
-#endif
 
 void Player::prev() {
-  uint16_t lastStation = config.lastStation();
-  if(config.getMode()==PM_WEB || !config.store.sdsnuffle){
-    if (lastStation <= 1) { if(config.getMode()==PM_WEB) return; config.lastStation(config.playlistLength()); } else config.lastStation(lastStation-1);
-  }
-  sendCommand({PR_PLAY, config.lastStation()});
+  const uint16_t station = config.lastStation();
+  if(station <= 1) return;
+  config.lastStation(station - 1);
+  sendCommand({PR_PLAY, station - 1});
 }
 
 void Player::next() {
-  uint16_t lastStation = config.lastStation();
-  if(config.getMode()==PM_WEB || !config.store.sdsnuffle){
-    if (lastStation >= config.playlistLength()) { if(config.getMode()==PM_WEB) return; config.lastStation(1); } else config.lastStation(lastStation+1);
-  }else{
-    config.lastStation(random(1, config.playlistLength()));
-  }
-  sendCommand({PR_PLAY, config.lastStation()});
+  const uint16_t station = config.lastStation();
+  if(station >= config.playlistLength()) return;
+  config.lastStation(station + 1);
+  sendCommand({PR_PLAY, station + 1});
 }
 
 void Player::toggle() {

@@ -56,6 +56,7 @@ void Display::init() {
   lcd.init();
   lcd.backlight();
   memset(_shown, ' ', sizeof(_shown));
+  memset(_slot, 0, sizeof(_slot));
   _set(0, APP_NAME);
   _set(1, APP_AUTHOR);
   _render();
@@ -107,6 +108,7 @@ static uint16_t pageEnd(const char *text, uint16_t len, uint16_t pos) {
 /* Długi tekst jest pokazywany nieruchomymi fragmentami. Matryca LCD 1602 reaguje zbyt wolno
    na płynne przesuwanie: kolejne położenia liter nakładają się na siebie. */
 void Display::_render() {
+  char frame[LCD_ROWS][LCD_COLS];
   for(uint8_t row=0; row<LCD_ROWS; row++){
     Line &l = _line[row];
     uint16_t end = pageEnd(l.text, l.len, l.pos);
@@ -117,16 +119,51 @@ void Display::_render() {
       l.next = millis() + LCD_PAGE_TIME;
       end = pageEnd(l.text, l.len, l.pos);
     }
-    uint8_t cursor = 255;
     for(uint8_t col=0; col<LCD_COLS; col++){
       const uint16_t i = l.pos + col;
-      const char c = i < end ? l.text[i] : ' ';
+      frame[row][col] = i < end ? l.text[i] : ' ';
+    }
+  }
+  _loadPolish(frame);
+  for(uint8_t row=0; row<LCD_ROWS; row++){
+    uint8_t cursor = 255;
+    for(uint8_t col=0; col<LCD_COLS; col++){
+      const char c = frame[row][col];
       if(_shown[row][col] == c) continue;    // na I2C idą tylko zmienione znaki
       if(cursor != col) lcd.setCursor(col, row);
       lcd.write((uint8_t)c);
       cursor = col + 1;
       _shown[row][col] = c;
     }
+  }
+}
+
+static int polishIndex(char c) {
+  const int i = (uint8_t)c - PL_FIRST;
+  return i >= 0 && i < PL_COUNT ? i : -1;
+}
+
+/* Zamienia polskie litery w obrazie na numery własnych znaków LCD (0-7), wgrywając brakujące.
+   Gdy na ekranie jest ich więcej niż 8 różnych, nadmiarowe są pokazywane bez ogonków. */
+void Display::_loadPolish(char frame[LCD_ROWS][LCD_COLS]) {
+  char *cell = &frame[0][0];
+  bool used[8] = { false };
+  for(uint8_t i=0; i<LCD_ROWS*LCD_COLS; i++)
+    if(polishIndex(cell[i]) >= 0) for(uint8_t s=0; s<8; s++) if(_slot[s] == cell[i]) used[s] = true;
+  for(uint8_t i=0; i<LCD_ROWS*LCD_COLS; i++){
+    const int letter = polishIndex(cell[i]);
+    if(letter < 0) continue;
+    int8_t slot = -1;
+    for(uint8_t s=0; s<8 && slot<0; s++) if(_slot[s] == cell[i]) slot = s;
+    for(uint8_t s=0; s<8 && slot<0; s++) if(!used[s]) {
+      uint8_t glyph[8];
+      memcpy(glyph, plGlyph[letter], sizeof(glyph));
+      lcd.createChar(s, glyph);
+      _slot[s] = cell[i];
+      used[s] = true;
+      slot = s;
+    }
+    cell[i] = slot >= 0 ? (char)slot : plPlain[letter];
   }
 }
 
@@ -178,14 +215,12 @@ void Display::_draw() {
     case MENU:     _drawMenu(); break;
     case LOST:     _set(0, LANG::const_Lost);   _set(1, LANG::const_LostSub); break;
     case UPDATING: _set(0, LANG::const_Update); _set(1, LANG::const_UpdateSub); break;
-    case SLEEPING: _set(0, LANG::const_Sleep);  _set(1, ""); break;
-    case SDCHANGE: _set(0, LANG::const_Sd);     _set(1, ""); break;
   }
 }
 
 void Display::_start() {
   _started = true;
-  if (network.status != CONNECTED && network.status != SDREADY) {
+  if (network.status != CONNECTED) {
     char buf[80];
     snprintf(buf, sizeof(buf), "WiFi: %s", apSsid);
     _set(0, buf);
@@ -204,7 +239,7 @@ void Display::_start() {
 
 void Display::_handle(const requestParams_t &request) {
   // w trybie punktu dostępowego na ekranie zostają dane do konfiguracji WiFi
-  const bool online = network.status == CONNECTED || network.status == SDREADY;
+  const bool online = network.status == CONNECTED;
   switch (request.type){
     case BOOTSTRING: {
       char buf[48];
@@ -212,7 +247,6 @@ void Display::_handle(const requestParams_t &request) {
       _set(1, buf);
       break;
     }
-    case WAITFORSD: _set(1, LANG::const_Sd); break;
     case DSP_START: _start(); break;
     case NEWMODE: {
       const displayMode_e newmode = (displayMode_e)request.payload;
@@ -234,13 +268,6 @@ void Display::_handle(const requestParams_t &request) {
     case NEWSTATION: if(_started && online && _mode == PLAYER) _draw(); break;
     case DRAWPLAYLIST: if(_mode == STATIONS) { timekeeper.waitAndReturnPlayer(30); _draw(); } break;
     case DRAWVOL: if(_mode == VOL) { timekeeper.waitAndReturnPlayer(3); _draw(); } break;
-    case SDFILEINDEX: {
-      if(_mode != SDCHANGE) break;
-      char buf[12];
-      snprintf(buf, sizeof(buf), "%d", request.payload);
-      _set(1, buf);
-      break;
-    }
     default: break;
   }
 }

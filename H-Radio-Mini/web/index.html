@@ -50,6 +50,9 @@ section>h2:first-child{margin-top:0}
 .set small,p{color:var(--dim);font-size:14px;margin:0}
 .set small{display:block}
 .set input[type=checkbox]{width:22px;height:22px;justify-self:end;accent-color:var(--acc)}
+dl{display:grid;grid-template-columns:minmax(120px,38%) 1fr;gap:7px 12px;margin:0}
+dt{color:var(--dim)}
+dd{margin:0;overflow-wrap:anywhere}
 #msg{position:sticky;top:0;z-index:1;background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 14px;margin-bottom:12px}
 progress{width:100%;accent-color:var(--acc)}
 </style>
@@ -73,7 +76,6 @@ progress{width:100%;accent-color:var(--acc)}
     <button data-cmd="next">Następna</button>
   </div>
   <div class="vol"><label for="volume">Głośność</label><input type="range" id="volume" min="0" max="254"><output id="volout"></output></div>
-  <button id="source" hidden></button>
   <ol id="list"></ol>
   <p id="empty" hidden>Lista stacji jest pusta. Dodaj stacje w zakładce „Edycja stacji”.</p>
 </section>
@@ -96,6 +98,10 @@ progress{width:100%;accent-color:var(--acc)}
   <p>Radio łączy się z pierwszą dostępną. Zapisanie uruchamia je ponownie.</p>
   <div id="nets"></div>
   <div class="bar"><button id="addNet">Dodaj sieć</button><button id="saveNets" class="main">Zapisz sieci</button></div>
+  <div class="bar">
+    <label class="btn" tabindex="0" id="wifiLabel">Wczytaj z pliku<input type="file" id="wifiFile" accept=".csv,.txt" hidden></label>
+    <a class="btn" href="/data/wifi.csv" download="wifi.csv" style="color:inherit;text-decoration:none">Pobierz kopię</a>
+  </div>
   <div id="online">
     <h2>Dźwięk</h2>
     <div class="set"><label for="bass">Tony niskie</label><input type="range" id="bass" min="-16" max="16"></div>
@@ -112,12 +118,14 @@ progress{width:100%;accent-color:var(--acc)}
     <div class="bar"><label class="btn" tabindex="0" id="fwLabel">Wgraj plik .bin<input type="file" id="fw" accept=".bin" hidden></label><button id="reboot">Uruchom ponownie</button><button id="reset" class="bad">Ustawienia fabryczne</button></div>
     <progress id="fwbar" max="100" value="0" hidden></progress>
   </div>
+  <h2>O urządzeniu</h2>
+  <dl id="about"></dl>
 </section>
 <footer>Na podstawie <a href="https://github.com/e2002/yoradio">yoRadio</a> (e2002), licencja GPL-3.0</footer>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let ws,current=0,stations=[],editing=false,nets=[],dragVol=0,saveTimer,bye=false,sys=null,src='',rssi='',rate='',tries=0;
+let ws,current=0,stations=[],editing=false,nets=[],dragVol=0,saveTimer,bye=false,sys=null,rssi='',rate='',tries=0;
 const send=(c,v=1)=>ws&&ws.readyState===1&&ws.send(c+'='+v);
 let msgTimer;
 function msg(t,keep){clearTimeout(msgTimer);$('msg').textContent=t;$('msg').hidden=!t;if(t&&!keep)msgTimer=setTimeout(()=>$('msg').hidden=true,4000)}
@@ -127,7 +135,7 @@ function tab(t){
   for(const s of['radio','stations','settings'])$(s).hidden=s!==t;
   document.querySelectorAll('nav button').forEach(b=>b.dataset.tab===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   if(t==='stations'&&!editing)drawRows();
-  if(t==='settings')loadNets();
+  if(t==='settings'){loadNets();send('getabout')}
 }
 function connect(){
   ws=new WebSocket('ws://'+location.host+'/ws');
@@ -137,6 +145,7 @@ function connect(){
 }
 function apply(d){
   if(d.sys)system(d.sys);
+  if(d.about)about(d.about);
   if('name'in d)$('name').textContent=d.name;
   if('title'in d)$('title').textContent=d.title;
   if('current'in d){current=d.current;mark()}
@@ -146,7 +155,6 @@ function apply(d){
   if('rssi'in d)rssi=`Wi-Fi ${d.rssi} dBm`;
   if('bitrate'in d||'rssi'in d)$('info').textContent=[rate,rssi].filter(Boolean).join(' · ');
   for(const k of['bass','middle','trebble','balance'])if(k in d&&document.activeElement!==$(k))$(k).value=d[k];
-  if('source'in d){$('source').hidden=!d.sd;$('source').textContent=d.source==='sd'?'Przełącz na radio internetowe':'Przełącz na kartę SD';if(d.source!==src){src=d.source;loadList()}}
   if(d.playlist){clearTimeout(saveTimer);editing=false;loadList().then(drawRows);msg('Lista stacji zapisana.')}
 }
 function system(s){
@@ -155,7 +163,7 @@ function system(s){
   $('ver').textContent=`Wersja ${s.ver}, adres ${s.ip}`;
   $('smartstart').checked=s.smartstart;
   for(const k of['volsteps','encacc','mdns'])if(document.activeElement!==$(k))$(k).value=s[k];
-  if(first)tab(s.ap?'settings':'radio');
+  if(first){tab(s.ap?'settings':'radio');loadList()}
 }
 function volText(){$('volout').textContent=Math.round($('volume').value*100/254)+'%'}
 
@@ -218,9 +226,9 @@ $('import').onchange=async e=>{
 };
 
 /* Wi-Fi */
+const parseNets=t=>t.replace(/^\uFEFF/,'').split('\n').map(l=>l.replace('\r','').split('\t')).filter(l=>l.length===2&&l[0]).map(l=>({ssid:l[0],pass:l[1]}));
 async function loadNets(){
-  try{const t=await(await fetch('/data/wifi.csv',{cache:'no-store'})).text();
-    nets=t.split('\n').map(l=>l.replace('\r','').split('\t')).filter(l=>l.length===2&&l[0]).map(l=>({ssid:l[0],pass:l[1]}))}catch(e){nets=[]}
+  try{nets=parseNets(await(await fetch('/data/wifi.csv',{cache:'no-store'})).text())}catch(e){nets=[]}
   $('nets').replaceChildren(...(nets.length?nets:[{ssid:'',pass:''}]).map(netRow));
 }
 function netRow(n){
@@ -240,7 +248,24 @@ $('saveNets').onclick=async()=>{
   try{await upload('wifile','tempwifi.csv',out.join('\n')+'\n');restart('Sieci zapisane. Radio uruchamia się ponownie.')}catch(e){msg('Nie udało się zapisać sieci.')}
 };
 
+$('wifiFile').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const n=parseNets(await f.text());e.target.value='';
+  if(!n.length){msg('W tym pliku nie ma sieci Wi-Fi. Każdy wiersz to: nazwa, tabulator, hasło.');return}
+  $('nets').replaceChildren(...n.slice(0,5).map(netRow));
+  msg(n.length>5?'Wczytano pierwsze 5 sieci, bo tyle pamięta radio. Teraz je zapisz.':'Sieci wczytane. Teraz je zapisz.');
+};
+
 /* ustawienia */
+function about(a){
+  const kb=b=>(b/1024).toFixed(0)+' KB',mb=b=>(b/1048576).toFixed(0)+' MB',h=Math.floor(a.up/3600),m=Math.floor(a.up%3600/60);
+  const rev=a.rev>=100?Math.floor(a.rev/100)+'.'+a.rev%100:a.rev;
+  $('about').replaceChildren(...[
+    ['Układ',`${a.chip}, rewizja ${rev}`],['Procesor',`${a.cores===1?'1 rdzeń':a.cores+' rdzenie'}, ${a.mhz} MHz`],['Pamięć flash',mb(a.flash)],['PSRAM',a.psram?mb(a.psram):'brak'],
+    ['Wolny RAM',`${kb(a.heap)}, największy blok ${kb(a.block)}`],['Miejsce na listy',`zajęte ${kb(a.fsused)} z ${kb(a.fs)}`],
+    ['Ekran',a.lcd],['Dźwięk',a.audio],['Gałka',a.knob],['Pakiet ESP32',a.core],['Czas pracy',(h?h+' godz. ':'')+m+' min']
+  ].flatMap(([t,d])=>[el('dt',{textContent:t}),el('dd',{textContent:d})]));
+}
 function restart(t){
   if(sys&&sys.ap){bye=true;msg(t+' Połącz się z siecią domową; adres radia zobaczysz w routerze lub pod http://'+sys.mdns+'.local',true);return}
   msg(t,true);bye=true;setTimeout(()=>location.reload(),12000);
@@ -251,7 +276,6 @@ for(const k of['volsteps','encacc'])$(k).onchange=e=>{const i=e.target;i.value=M
 for(const k of['bass','middle','trebble','balance'])$(k).onchange=e=>send(k,e.target.value);
 let volWait;
 $('volume').oninput=e=>{dragVol=Date.now();volText();if(!volWait)volWait=setTimeout(()=>{volWait=0;send('volume',$('volume').value)},120)};
-$('source').onclick=()=>send('newmode',src==='sd'?0:1);
 $('reboot').onclick=()=>{send('reboot');restart('Radio uruchamia się ponownie.')};
 $('reset').onclick=()=>{if(confirm('Przywrócić ustawienia fabryczne? Lista stacji i sieci Wi-Fi zostaną.')){send('reset');restart('Ustawienia przywrócone. Radio uruchamia się ponownie.')}};
 $('fw').onchange=e=>{
@@ -264,7 +288,7 @@ $('fw').onchange=e=>{
   x.onerror=()=>{$('fwbar').hidden=true;msg('Przerwano wgrywanie. Firmware się nie zmienił.',true)};
   x.open('POST','/update');x.send(d);
 };
-for(const l of['importLabel','fwLabel'])$(l).onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$(l).querySelector('input').click()}};
+for(const l of['importLabel','fwLabel','wifiLabel'])$(l).onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$(l).querySelector('input').click()}};
 document.querySelectorAll('[data-cmd]').forEach(b=>b.onclick=()=>send(b.dataset.cmd));
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
 connect();

@@ -8,7 +8,6 @@
 #include "telnet.h"
 #include "display.h"
 #include "network.h"
-#include "mqtt.h"
 #include "commandhandler.h"
 #include "timekeeper.h"
 #include "lcdtext.h"
@@ -16,6 +15,14 @@
 
 #ifndef NSQ_SEND_DELAY
   #define NSQ_SEND_DELAY       pdMS_TO_TICKS(300)
+#endif
+
+#define STR_(x) #x
+#define STR(x) STR_(x)
+#if I2S_DOUT!=255
+  #define AUDIO_PINS "I2S, DIN " STR(I2S_DOUT) ", BCK " STR(I2S_BCLK) ", LCK " STR(I2S_LRC)
+#else
+  #define AUDIO_PINS "VS1053, CS " STR(VS1053_CS) ", DCS " STR(VS1053_DCS) ", DREQ " STR(VS1053_DREQ)
 #endif
 
 //#define CORS_DEBUG //Enable CORS policy: 'Access-Control-Allow-Origin' (for testing)
@@ -36,21 +43,12 @@ void handleRequest(AsyncWebServerRequest * request);
 void onWsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType type, void *arg, uint8_t *data, size_t len);
 
 volatile bool shouldReboot = false;
-#ifdef MQTT_ROOT_TOPIC
-volatile bool mqttplaylistblock = false;
-void mqttplaylistSend() {
-  mqttplaylistblock = true;
-  mqttPublishPlaylist();
-  mqttplaylistblock = false;
-}
-#endif
 
 static String updateError() {
   return String("Błąd aktualizacji: ") + Update.errorString();
 }
 
 bool NetServer::begin(bool quiet) {
-  if(network.status==SDREADY) return true;
   if(!quiet) Serial.print("##[BOOT]#\tnetserver.begin\t");
   importRequest = IMDONE;
   nsQueue = xQueueCreate( 20, sizeof( nsRequestParams_t ) );
@@ -71,7 +69,7 @@ bool NetServer::begin(bool quiet) {
 
 size_t NetServer::sendFileCallback(uint8_t* buffer, size_t maxLen, size_t index){
   const char *path = netserver.chunkedPathBuffer;
-  File file = strcmp(path, PLAYLIST_SD_PATH)==0 ? config.SDPLFS()->open(path, "r") : SPIFFS.open(path, "r");
+  File file = SPIFFS.open(path, "r");
   if (!file) return 0;
   size_t left = file.size() > index ? file.size() - index : 0;
   if (left > maxLen) left = maxLen;
@@ -91,20 +89,15 @@ void NetServer::sendFile(AsyncWebServerRequest *request, const char * path) {
 }
 
 void NetServer::_playlistSaved() {
-  if(config.getMode()==PM_WEB){
-    config.indexPlaylist();
-    const uint16_t count = config.playlistLength();
-    uint16_t station = config.lastStation();
-    if(station < 1 || station > count) station = count ? 1 : 0;
-    config.lastStation(station);
-    config.loadStation(station);
-    display.putRequest(NEWSTATION);
-    if(resumePlay && count) player.sendCommand({PR_PLAY, station});
-  }
+  config.indexPlaylist();
+  const uint16_t count = config.playlistLength();
+  uint16_t station = config.lastStation();
+  if(station < 1 || station > count) station = count ? 1 : 0;
+  config.lastStation(station);
+  config.loadStation(station);
+  display.putRequest(NEWSTATION);
+  if(resumePlay && count) player.sendCommand({PR_PLAY, station});
   resumePlay = false;
-#ifdef MQTT_ROOT_TOPIC
-  timekeeper.waitAndDo(5, mqttplaylistSend);
-#endif
 }
 
 void NetServer::processQueue(){
@@ -122,7 +115,6 @@ void NetServer::processQueue(){
       break;
     case GETINDEX:
       requestOnChange(GETSYSTEM, clientId);
-      requestOnChange(GETPLAYERMODE, clientId);
       requestOnChange(STATION, clientId);
       requestOnChange(TITLE, clientId);
       requestOnChange(VOLUME, clientId);
@@ -135,8 +127,13 @@ void NetServer::processQueue(){
       snprintf(wsBuf, sizeof(wsBuf), "{\"sys\":{\"ver\":\"%s\",\"ap\":%d,\"ip\":\"%s\",\"smartstart\":%d,\"volsteps\":%d,\"encacc\":%d,\"mdns\":\"%s\"}}",
                YOVERSION, network.status==SOFT_AP, WiFi.localIP().toString().c_str(), config.store.smartstart!=2, config.store.volsteps, config.store.encacc, text);
       break;
-    case GETPLAYERMODE:
-      snprintf(wsBuf, sizeof(wsBuf), "{\"source\":\"%s\",\"sd\":%d}", config.getMode()==PM_SDCARD?"sd":"web", SDC_CS!=255);
+    case GETABOUT:
+      snprintf(wsBuf, sizeof(wsBuf), "{\"about\":{\"chip\":\"%s\",\"rev\":%d,\"cores\":%d,\"mhz\":%d,\"flash\":%u,\"psram\":%u,\"heap\":%u,\"block\":%u,\"fs\":%u,\"fsused\":%u,\"core\":\"%d.%d.%d\",\"up\":%u,"
+               "\"lcd\":\"0x%02X, SDA %d, SCL %d\",\"audio\":\"%s\",\"knob\":\"CLK %d, DT %d, SW %d\"}}",
+               ESP.getChipModel(), (int)ESP.getChipRevision(), (int)ESP.getChipCores(), (int)ESP.getCpuFreqMHz(), (unsigned)ESP.getFlashChipSize(), (unsigned)ESP.getPsramSize(),
+               (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), (unsigned)SPIFFS.totalBytes(), (unsigned)SPIFFS.usedBytes(),
+               ESP_ARDUINO_VERSION_MAJOR, ESP_ARDUINO_VERSION_MINOR, ESP_ARDUINO_VERSION_PATCH, (unsigned)(millis()/1000),
+               SCREEN_ADDRESS, I2C_SDA, I2C_SCL, AUDIO_PINS, ENC_BTNL, ENC_BTNR, ENC_BTNB);
       break;
     case STATION:
       jsonText(config.station.name, text, sizeof(text));
@@ -164,22 +161,12 @@ void NetServer::processQueue(){
     case EQUALIZER:
       snprintf(wsBuf, sizeof(wsBuf), "{\"bass\":%d,\"middle\":%d,\"trebble\":%d,\"balance\":%d}", config.store.bass, config.store.middle, config.store.trebble, config.store.balance);
       break;
-    case CHANGEMODE:
-      #ifdef USE_SD
-        config.changeMode(config.newConfigMode);
-      #endif
-      return;
   }
   if (wsBuf[0]=='\0') return;
   if (clientId == 0) websocket.textAll(wsBuf); else websocket.text(clientId, wsBuf);
-#ifdef MQTT_ROOT_TOPIC
-  if (clientId == 0 && (request.type == STATION || request.type == TITLE || request.type == MODE)) mqttPublishStatus();
-  if (clientId == 0 && request.type == VOLUME) mqttPublishVolume();
-#endif
 }
 
 void NetServer::loop() {
-  if(network.status==SDREADY) return;
   if (shouldReboot) {
     Serial.println("Rebooting...");
     delay(500);
@@ -220,7 +207,6 @@ int NetServer::_readPlaylistLine(File &file, char * line, size_t size){
 }
 
 bool NetServer::importPlaylist() {
-  if(config.getMode()==PM_SDCARD) return false;
   //player.sendCommand({PR_STOP, 0});
   File tempfile = SPIFFS.open(TMP_PATH, "r");
   if (!tempfile) {
@@ -316,15 +302,8 @@ static bool isDataFile(const String &url) {
   return url==PLAYLIST_PATH || url==SSIDS_PATH;
 }
 
-/* Polecenia w adresie: /?play=3, /?vol=120, /?toggle=1, /?sleep=60&after=5 ... */
+/* Polecenia w adresie: /?play=3, /?vol=120, /?toggle=1 ... */
 static bool execParams(AsyncWebServerRequest *request) {
-  if(request->hasArg("sleep")) {
-    const int sleepFor = request->arg("sleep").toInt(), after = request->arg("after").toInt();
-    if(sleepFor <= 0 || after < 0) return false;
-    request->send(200, "text/plain", "");
-    config.sleepForAfter(sleepFor, after);
-    return true;
-  }
   if(request->hasArg("trebble") && request->hasArg("middle") && request->hasArg("bass")) {
     config.setTone(request->arg("bass").toInt(), request->arg("middle").toInt(), request->arg("trebble").toInt());
   } else {
@@ -366,10 +345,7 @@ void handleRequest(AsyncWebServerRequest * request) {
       if(network.status == CONNECTED && execParams(request)) return;
     }
     if(isDataFile(url)) {
-#ifdef MQTT_ROOT_TOPIC
-      while (mqttplaylistblock) vTaskDelay(5);
-#endif
-      netserver.sendFile(request, url==PLAYLIST_PATH && config.getMode()==PM_SDCARD ? PLAYLIST_SD_PATH : url.c_str());
+      netserver.sendFile(request, url.c_str());
       return;
     }
     if(url=="/emergency") { request->send_P(200, "text/html", emergency_form); return; }

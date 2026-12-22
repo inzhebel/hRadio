@@ -8,7 +8,6 @@
 #include "core/network.h"
 #include "core/netserver.h"
 #include "core/controls.h"
-//#include "core/mqtt.h"
 #include "core/optionschecker.h"
 #include "core/timekeeper.h"
 
@@ -74,16 +73,12 @@ void setup() {
   display.init();
   player.init();
   network.begin();
-  if (network.status != CONNECTED && network.status!=SDREADY) {
+  if (network.status != CONNECTED) {
     netserver.begin();
     initControls();
     display.putRequest(DSP_START);
     while(!display.ready()) delay(10);
     return;
-  }
-  if(SDC_CS!=255) {
-    display.putRequest(WAITFORSD, 0);
-    Serial.print("##[BOOT]#\tSD search\t");
   }
   config.initPlaylistMode();
   netserver.begin();
@@ -94,7 +89,6 @@ void setup() {
   #if USE_OTA
     setupOTA();
   #endif
-  if (config.getMode()==PM_SDCARD) player.initHeaders(config.station.url);
   player.lockOutput=false;
   if (config.store.smartstart == 1) {
     player.sendCommand({PR_PLAY, config.lastStation()});
@@ -105,7 +99,7 @@ void setup() {
 void loop() {
   timekeeper.loop1();
   telnet.loop();
-  if (network.status == CONNECTED || network.status==SDREADY) {
+  if (network.status == CONNECTED) {
     player.loop();
 #if USE_OTA
     ArduinoOTA.handle();

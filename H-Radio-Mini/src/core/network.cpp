@@ -6,7 +6,6 @@
 #include "telnet.h"
 #include "netserver.h"
 #include "player.h"
-#include "mqtt.h"
 #include "timekeeper.h"
 #include "../pluginsManager/pluginsManager.h"
 
@@ -14,9 +13,6 @@
   #define WIFI_ATTEMPTS  16
 #endif
 
-#ifndef SEARCH_WIFI_CORE_ID
-  #define SEARCH_WIFI_CORE_ID  0
-#endif
 MyNetwork network;
 
 void MyNetwork::WiFiReconnected(WiFiEvent_t event, WiFiEventInfo_t info){
@@ -24,27 +20,15 @@ void MyNetwork::WiFiReconnected(WiFiEvent_t event, WiFiEventInfo_t info){
   player.lockOutput = false;
   delay(100);
   display.putRequest(NEWMODE, PLAYER);
-  if(config.getMode()==PM_SDCARD) {
-    network.status=CONNECTED;
-  }else{
-    display.putRequest(NEWMODE, PLAYER);
-    if (network.lostPlaying) player.sendCommand({PR_PLAY, config.lastStation()});
-  }
-  #ifdef MQTT_ROOT_TOPIC
-    connectToMqtt();
-  #endif
+  if (network.lostPlaying) player.sendCommand({PR_PLAY, config.lastStation()});
 }
 
 void MyNetwork::WiFiLostConnection(WiFiEvent_t event, WiFiEventInfo_t info){
   if(!network.beginReconnect){
     Serial.printf("Lost connection, reconnecting to %s...\n", config.ssids[config.store.lastSSID-1].ssid);
-    if(config.getMode()==PM_SDCARD) {
-      network.status=SDREADY;
-      }else{
-      network.lostPlaying = player.isRunning();
-      if (network.lostPlaying) { player.lockOutput = true; player.sendCommand({PR_STOP, 0}); }
-      display.putRequest(NEWMODE, LOST);
-    }
+    network.lostPlaying = player.isRunning();
+    if (network.lostPlaying) { player.lockOutput = true; player.sendCommand({PR_STOP, 0}); }
+    display.putRequest(NEWMODE, LOST);
   }
   network.beginReconnect = true;
   WiFi.reconnect();
@@ -90,22 +74,6 @@ bool MyNetwork::wifiBegin(bool silent){
   return false;
 }
 
-void searchWiFi(void * pvParameters){
-  if(!network.wifiBegin(true)){
-    delay(10000);
-    xTaskCreatePinnedToCore(searchWiFi, "searchWiFi", 1024 * 4, NULL, 0, NULL, SEARCH_WIFI_CORE_ID);
-  }else{
-    network.status = CONNECTED;
-    netserver.begin(true);
-    telnet.begin(true);
-    network.setWifiParams();
-    #ifdef MQTT_ROOT_TOPIC
-      mqttInit();
-    #endif
-  }
-  vTaskDelete( NULL );
-}
-
 #define DBGAP false
 
 void MyNetwork::begin() {
@@ -115,23 +83,14 @@ void MyNetwork::begin() {
     raiseSoftAP();
     return;
   }
-  if(config.getMode()!=PM_SDCARD){
-    if(!wifiBegin()){
-      raiseSoftAP();
-      Serial.println("##[BOOT]#\tdone");
-      return;
-    }
-    Serial.println(".");
-    status = CONNECTED;
-    setWifiParams();
-    #ifdef MQTT_ROOT_TOPIC
-      mqttInit();
-    #endif
-  }else{
-    status = SDREADY;
-    xTaskCreatePinnedToCore(searchWiFi, "searchWiFi", 1024 * 4, NULL, 0, NULL, SEARCH_WIFI_CORE_ID);
+  if(!wifiBegin()){
+    raiseSoftAP();
+    Serial.println("##[BOOT]#\tdone");
+    return;
   }
-  
+  Serial.println(".");
+  status = CONNECTED;
+  setWifiParams();
   Serial.println("##[BOOT]#\tdone");
   if(REAL_LEDBUILTIN!=255) digitalWrite(REAL_LEDBUILTIN, LOW);
   

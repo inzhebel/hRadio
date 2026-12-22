@@ -9,13 +9,14 @@ Zmodyfikowana i uproszczona wersja [ёRadio](https://github.com/e2002/yoradio) 0
 
 - Tylko ekran LCD 1602 z konwerterem I2C. Kod pozostałych wyświetlaczy, dotyku i Nextion usunięty.
 - Tylko jedna gałka. Przyciski, drugi enkoder i pilot IR usunięte.
-- Bez integracji z Home Assistant.
+- Bez karty SD, MQTT, integracji z Home Assistant i usypiania.
 - Bez zegara, synchronizacji czasu, RTC, pogody i wygaszacza.
 - Jedna strona WWW po polsku, wbudowana w firmware. Nie trzeba osobno wgrywać plików do SPIFFS.
-- Polskie znaki na LCD są zamieniane na litery bez ogonków, a długie teksty dzielone na fragmenty (`LCD_PAGE_TIME`).
+- Polskie znaki na LCD (gdy jest ich na ekranie więcej niż 8 różnych, reszta jest bez ogonków).
+- Długie teksty na LCD są dzielone na fragmenty (`LCD_PAGE_TIME`).
 - Gdy stacja nie podaje tytułu, druga linia pokazuje format i jakość, np. `MP3 128 kb/s`.
 
-Bez zmian zostały: dźwięk przez I2S lub VS1053, karta SD, MQTT, telnet, OTA i wtyczki.
+Bez zmian zostały: dźwięk przez I2S lub VS1053, telnet, OTA i wtyczki.
 
 ## Obsługa
 
@@ -25,7 +26,6 @@ Bez zmian zostały: dźwięk przez I2S lub VS1053, karta SD, MQTT, telnet, OTA i
 | Kliknięcie | Start/stop, a podczas wybierania: włączenie wskazanej stacji od razu |
 | Wciśnięcie i obrót | Głośność |
 | Przytrzymanie | Menu: adres IP, nazwa w sieci, Wi-Fi, krok głośności, tony niskie i wysokie, granie po starcie, restart |
-| Dwuklik | Radio/karta SD (tylko z ustawionym `SDC_CS`) |
 
 W menu obrót zmienia pozycję, a kliknięcie ją wybiera. Wartość w nawiasach `< 2 >` zmieniasz obrotem
 i zatwierdzasz kliknięciem. Przytrzymanie albo 20 s bezczynności zamyka menu.
@@ -71,12 +71,9 @@ oryginał każe przeglądarce pamiętać stare pliki przez rok.
 - Lista stacji to plik z tabulatorami: `nazwa⇥adres⇥korekta głośności`. Korekty nie ma na stronie,
   ale zapis ją zachowuje.
 
-## MQTT
+## Sterowanie przez adres
 
-Skopiuj `examples/mqttoptions.h` do `H-Radio-Mini/` i uzupełnij.
-
-Polecenia na `<temat>/command`: `prev`, `next`, `toggle`, `stop`, `start`, `volm`, `volp`, `vol 120`, `play 3`,
-`turnon`, `turnoff`, `reboot`. Większość działa też w adresie, np. `http://<adres>/?play=3`.
+Np. `http://hradio.local/?play=3`, `?vol=120` (0–254), `?toggle=1`, `?next=1`, `?prev=1`.
 
 ## Licencja
 

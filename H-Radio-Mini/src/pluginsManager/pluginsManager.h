@@ -54,7 +54,6 @@ public:
    * Triggered when playback starts.
    * Location: 
    * - Player::_play(uint16_t stationId), H-Radio-Mini/src/core/player.cpp
-   * - Player::browseUrl(), H-Radio-Mini/src/core/player.cpp
    */
   virtual void on_start_play() __attribute__((weak)) {}
 

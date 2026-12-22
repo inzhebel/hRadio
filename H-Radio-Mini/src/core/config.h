@@ -15,13 +15,6 @@
 #define TMP_PATH          "/data/tmpfile.txt"
 #define INDEX_PATH        "/data/index.dat"
 
-#define PLAYLIST_SD_PATH     "/data/playlistsd.csv"
-#define INDEX_SD_PATH        "/data/indexsd.dat"
-
-#define REAL_PLAYL   config.getMode()==PM_WEB?PLAYLIST_PATH:PLAYLIST_SD_PATH
-#define REAL_INDEX   config.getMode()==PM_WEB?INDEX_PATH:INDEX_SD_PATH
-
-#define MAX_PLAY_MODE   1
 #define WEATHERKEY_LENGTH 58
 #define MDNS_LENGTH 24
 
@@ -30,8 +23,6 @@
 #endif
 
 #define CONFIG_VERSION  5
-
-enum playMode_e      : uint8_t  { PM_WEB=0, PM_SDCARD=1 };
 
 void u8fix(char *src);
 
@@ -129,10 +120,7 @@ class Config {
     BitrateFormat configFmt = BF_UNKNOWN;
     neworkItem ssids[5];
     uint8_t ssidsCount;
-    uint16_t sleepfor;
-    uint32_t sdResumePos;
     uint16_t vuThreshold;
-    int      newConfigMode;
     char      tmpBuf[BUFLEN];
     char     tmpBuf2[BUFLEN];
     char       ipBuf[16];
@@ -164,32 +152,18 @@ class Config {
     const char *formatName();
     void initPlaylist();
     void indexPlaylist();
-    void initSDPlaylist();
-    void changeMode(int newmode=-1);
     uint16_t playlistLength();
-    uint16_t lastStation(){
-      return getMode()==PM_WEB?store.lastStation:store.lastSdStation;
-    }
-    void lastStation(uint16_t newstation){
-      if(getMode()==PM_WEB) saveValue(&store.lastStation, newstation);
-      else saveValue(&store.lastSdStation, newstation);
-    }
+    uint16_t lastStation(){ return store.lastStation; }
+    void lastStation(uint16_t newstation){ saveValue(&store.lastStation, newstation); }
     char * stationByNum(uint16_t num);
     void setDspOn(bool dspon, bool saveval = true);
-    void sleepForAfter(uint16_t sleepfor, uint16_t sleepafter=0);
     void bootInfo();
-    void doSleepW();
-    void setSnuffle(bool sn);
-    uint8_t getMode() { return store.play_mode/* & 0b11*/; }
     void initPlaylistMode();
     void reset();
-    void setSDpos(uint32_t val);
-    bool spiffsCleanup();
     void waitConnection();
     char * ipToStr(IPAddress ip);
     bool prepareForPlaying(uint16_t stationId);
-    void configPostPlaying(uint16_t stationId);
-    FS* SDPLFS(){ return _SDplaylistFS; }
+    void configPostPlaying();
     template <typename T>
     size_t getAddr(const T *field) const {
       return (size_t)((const uint8_t *)field - (const uint8_t *)&store) + EEPROM_START;
@@ -222,16 +196,8 @@ class Config {
   private:
     template <class T> int eepromWrite(int ee, const T& value);
     template <class T> int eepromRead(int ee, T& value);
-    bool _bootDone;
-    FS* _SDplaylistFS;
     void setDefaults();
-    static void doSleep();
     void _setupVersion();
-    uint16_t _randomStation(){
-      randomSeed(esp_random() ^ millis());
-      uint16_t station = random(1, store.countStation);
-      return station;
-    }
 };
 
 extern Config config;

@@ -13,12 +13,6 @@ bool Telnet::_isIPSet(IPAddress ip) {
 }
 
 bool Telnet::begin(bool quiet) {
-  if(network.status==SDREADY) {
-    BOOTLOG("Ready in SD Mode!");
-    BOOTLOG("------------------------------------------------");
-    Serial.println("##[BOOT]#");
-    return true;
-  }
   if(!quiet) Serial.print("##[BOOT]#\ttelnet.begin\t");
   if (WiFi.status() == WL_CONNECTED || _isIPSet(WiFi.softAPIP())) {
     toggle();
@@ -79,7 +73,7 @@ void Telnet::handleSerial(){
 }
 
 void Telnet::loop() {
-  if(network.status==SDREADY || network.status!=CONNECTED) {
+  if(network.status!=CONNECTED) {
     handleSerial();
     return;
   }
@@ -131,6 +125,16 @@ void Telnet::loop() {
   handleSerial();
 }
 
+/* Terminale oczekują końca wiersza CR+LF; samo LF daje "schodki". */
+static void sendText(WiFiClient &client, const char *text) {
+  while(*text){
+    const size_t n = strcspn(text, "\n");
+    if(n) client.write((const uint8_t *)text, n);
+    text += n;
+    if(*text == '\n') { client.write((const uint8_t *)"\r\n", 2); text++; }
+  }
+}
+
 void Telnet::print(const char *buf) {
   for (int id = 0; id < MAX_TLN_CLIENTS; id++) {
     if (clients[id] && clients[id].connected()) {
@@ -142,7 +146,7 @@ void Telnet::print(const char *buf) {
 
 void Telnet::print(uint8_t id, const char *buf) {
   if (clients[id] && clients[id].connected()) {
-    clients[id].print(buf);
+    sendText(clients[id], buf);
   }
 }
 
@@ -153,7 +157,7 @@ void Telnet::printf(const char *format, ...) {
   va_end (args);
   for (int id = 0; id < MAX_TLN_CLIENTS; id++) {
     if (clients[id] && clients[id].connected()) {
-      clients[id].print(cmBuf);
+      sendText(clients[id], cmBuf);
     }
   }
   if (strcmp(cmBuf, "> ") == 0) return;
@@ -173,7 +177,7 @@ void Telnet::printf(uint8_t id, const char *format, ...) {
     return;
   }
   if (clients[id] && clients[id].connected()) {
-    clients[id].print(cmBuf);
+    sendText(clients[id], cmBuf);
   }
 }
 
@@ -311,38 +315,9 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
       player.sendCommand({PR_PLAY, (uint16_t)sb});
       return;
     }
-    #ifdef USE_SD
-    int mm;
-    if (sscanf(str, "mode %d", &mm) == 1 ) {
-      if (mm > 2) mm = 0;
-      if(mm==2)
-        config.changeMode();
-      else
-        config.changeMode(mm);
-      return;
-    }
-    #endif
-    int val1, val2;
+    int val1;
     if (sscanf(str, "dspon(%d)", &val1) == 1 || sscanf(str, "cli.dspon(\"%d\")", &val1) == 1 || sscanf(str, "dspon %d", &val1) == 1) {
       config.setDspOn(val1!=0);
-      return;
-    }
-    if (sscanf(str, "sleep(%d,%d)", &val1, &val2) == 2 || sscanf(str, "cli.sleep(\"%d\",\"%d\")", &val1, &val2) == 2 || sscanf(str, "sleep %d %d", &val1, &val2) == 2) {
-      if(val1>0 && val2>0) {
-        printf(clientId, "sleep for %d minutes after %d minutes ...\n> ", val1, val2);
-        config.sleepForAfter(val1, val2);
-      }else{
-        printf(clientId, "##CMD_ERROR#\tunknown command <%s>\n> ", str);
-      }
-      return;
-    }
-    if (sscanf(str, "sleep(%d)", &val1) == 1 || sscanf(str, "cli.sleep(\"%d\")", &val1) == 1 || sscanf(str, "sleep %d", &val1) == 1) {
-      if(val1>0) {
-        printf(clientId, "sleep for %d minutes ...\n> ", val1);
-        config.sleepForAfter(val1);
-      }else{
-        printf(clientId, "##CMD_ERROR#\tunknown command <%s>\n> ", str);
-      }
       return;
     }
   }

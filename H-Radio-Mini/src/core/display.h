@@ -32,10 +32,12 @@ class Display {
     volatile bool _wantOn = true, _isOn = true;
     bool _started = false;
     Line _line[LCD_ROWS];
-    char _shown[LCD_ROWS][LCD_COLS];
+    char _shown[LCD_ROWS][LCD_COLS];       // co jest teraz w pamięci LCD
+    char _slot[8];                         // polska litera wgrana do każdego z 8 własnych znaków (0 = brak)
     void _set(uint8_t row, const char *utf8);
     void _setRaw(uint8_t row, const char *ascii);
     void _render();
+    void _loadPolish(char frame[LCD_ROWS][LCD_COLS]);
     void _handle(const requestParams_t &request);
     void _start();
     void _draw();

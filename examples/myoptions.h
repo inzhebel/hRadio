@@ -29,14 +29,10 @@
 //#define VS1053_DREQ         26
 //#define VS1053_RST          -1
 
-/*  KARTA SD (SCK 18, MISO 19, MOSI 23) - opcjonalnie; dwuklik gałki przełącza radio/SD  */
-//#define SDC_CS              255
-
 /*  INNE  */
 //#define LED_BUILTIN         255
 //#define MUTE_PIN            255           /*  wyciszanie wzmacniacza, gdy radio nie gra  */
 //#define MUTE_VAL            HIGH
-//#define WAKE_PIN            ENC_BTNB      /*  wybudzanie z uśpienia  */
 //#define HTTP_USER           "user"        /*  hasło na stronę WWW  */
 //#define HTTP_PASS           "password"
 

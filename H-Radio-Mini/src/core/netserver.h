@@ -2,7 +2,7 @@
 #define netserver_h
 #include "../AsyncWebServer/ESPAsyncWebServer.h"
 
-enum requestType_e : uint8_t { PLAYLISTSAVED, STATION, TITLE, VOLUME, NRSSI, BITRATE, MODE, EQUALIZER, GETINDEX, GETSYSTEM, GETPLAYERMODE, CHANGEMODE };
+enum requestType_e : uint8_t { PLAYLISTSAVED, STATION, TITLE, VOLUME, NRSSI, BITRATE, MODE, EQUALIZER, GETINDEX, GETSYSTEM, GETABOUT };
 enum import_e      : uint8_t { IMDONE=0, IMPL=1, IMWIFI=2 };
 
 struct nsRequestParams_t

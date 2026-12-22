@@ -1627,10 +1627,8 @@ void Audio::setDefaults(){
     InBuff.resetBuffer();
     vector_clear_and_shrink(m_playlistURL);
     vector_clear_and_shrink(m_playlistContent);
-    if(config.getMode()!=PM_SDCARD){
-      if(_client) _client->stop();
-      _client = static_cast<WiFiClient*>(&client); /* default to *something* so that no NULL deref can happen */
-    }
+    if(_client) _client->stop();
+    _client = static_cast<WiFiClient*>(&client); /* default to *something* so that no NULL deref can happen */
     m_f_ctseen=false;                                       // Contents type not seen yet
     m_metaint=0;                                            // No metaint yet
     m_LFcount=0;                                            // For detection end of header

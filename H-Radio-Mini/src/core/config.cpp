@@ -8,9 +8,6 @@
 #include "timekeeper.h"
 #include "telnet.h"
 #include "texts.h"
-#ifdef USE_SD
-#include "sdmanager.h"
-#endif
 #include <cstddef>
 
 Config config;
@@ -23,17 +20,8 @@ void u8fix(char *src){
 
 void Config::init() {
   EEPROM.begin(EEPROM_SIZE);
-  sdResumePos = 0;
-  newConfigMode = 0;
   memset(tmpBuf, 0, BUFLEN);
   //bootInfo();
-#if defined(SD_SPIPINS) || SD_HSPI
-  #if !defined(SD_SPIPINS)
-    SDSPI.begin();
-  #else
-    SDSPI.begin(SD_SPIPINS); // SCK, MISO, MOSI
-  #endif
-#endif
   eepromRead(EEPROM_START, store);
   bootInfo(); // https://github.com/e2002/yoradio/pull/149
   if (store.config_set != 4262) {
@@ -46,8 +34,6 @@ void Config::init() {
   if(strcmp(store.mdnsname, tmpBuf)==0 || strcmp(store.mdnsname, "h-radio-mini")==0)
     saveValue(store.mdnsname, APP_HOST, MDNS_LENGTH);
   BOOTLOG("CONFIG_VERSION\t%d", store.version);
-  store.play_mode = store.play_mode & 0b11;
-  if(store.play_mode>1) store.play_mode=PM_WEB;
   store.vumeter = false;
   if (!SPIFFS.begin(true)) {
     Serial.println("##[ERROR]#\tSPIFFS Mount Failed");
@@ -55,12 +41,6 @@ void Config::init() {
   }
   BOOTLOG("SPIFFS mounted");
   ssidsCount = 0;
-  #ifdef USE_SD
-  _SDplaylistFS = getMode()==PM_SDCARD?&sdman:(true?&SPIFFS:_SDplaylistFS);
-  #else
-  _SDplaylistFS = &SPIFFS;
-  #endif
-  _bootDone=false;
 }
 
 void Config::_setupVersion(){
@@ -94,87 +74,6 @@ void Config::_setupVersion(){
   saveValue(&store.version, currentVersion);
 }
 
-void Config::changeMode(int newmode){
-#ifdef USE_SD
-  bool pir = player.isRunning();
-  if(SDC_CS==255) return;
-  if(getMode()==PM_SDCARD) {
-    sdResumePos = player.getFilePos();
-  }
-  if(network.status==SOFT_AP || display.mode()==LOST){
-    saveValue(&store.play_mode, static_cast<uint8_t>(PM_SDCARD));
-    delay(50);
-    ESP.restart();
-  }
-  if(!sdman.ready && newmode!=PM_WEB) {
-    if(!sdman.start()){
-      Serial.println("##[ERROR]#\tSD Not Found");
-      netserver.requestOnChange(GETPLAYERMODE, 0);
-      sdman.stop();
-      return;
-    }
-  }
-  if(newmode<0||newmode>MAX_PLAY_MODE){
-    store.play_mode++;
-    if(getMode() > MAX_PLAY_MODE) store.play_mode=0;
-  }else{
-    store.play_mode=(playMode_e)newmode;
-  }
-  saveValue(&store.play_mode, store.play_mode, true, true);
-  _SDplaylistFS = getMode()==PM_SDCARD?&sdman:(true?&SPIFFS:_SDplaylistFS);
-  if(getMode()==PM_SDCARD){
-    if(pir) player.sendCommand({PR_STOP, 0});
-    display.putRequest(NEWMODE, SDCHANGE);
-    #ifdef NETSERVER_LOOP1
-    while(display.mode()!=SDCHANGE)
-      delay(10);
-    #endif
-    delay(50);
-  }
-  if(getMode()==PM_WEB) {
-    if(network.status==SDREADY) ESP.restart();
-    sdman.stop();
-  }
-  if(!_bootDone) return;
-  initPlaylistMode();
-  if (pir) player.sendCommand({PR_PLAY, getMode()==PM_WEB?store.lastStation:store.lastSdStation});
-  netserver.resetQueue();
-  //netserver.requestOnChange(GETPLAYERMODE, 0);
-  netserver.requestOnChange(GETINDEX, 0);
-  //netserver.requestOnChange(GETMODE, 0);
- // netserver.requestOnChange(CHANGEMODE, 0);
-  display.resetQueue();
-  display.putRequest(NEWMODE, PLAYER);
-  display.putRequest(NEWSTATION);
-#endif
-}
-
-void Config::initSDPlaylist() {
-#ifdef USE_SD
-  //store.countStation = 0;
-  bool doIndex = !sdman.exists(INDEX_SD_PATH);
-  if(doIndex) sdman.indexSDPlaylist();
-  if (SDPLFS()->exists(INDEX_SD_PATH)) {
-    File index = SDPLFS()->open(INDEX_SD_PATH, "r");
-    //store.countStation = index.size() / 4;
-    if(doIndex){
-      lastStation(_randomStation());
-      sdResumePos = 0;
-    }
-    index.close();
-    //saveValue(&store.countStation, store.countStation, true, true);
-  }
-#endif //#ifdef USE_SD
-}
-
-bool Config::spiffsCleanup(){
-  bool ret = (SPIFFS.exists(PLAYLIST_SD_PATH)) || (SPIFFS.exists(INDEX_SD_PATH)) || (SPIFFS.exists(INDEX_PATH));
-  if(SPIFFS.exists(PLAYLIST_SD_PATH)) SPIFFS.remove(PLAYLIST_SD_PATH);
-  if(SPIFFS.exists(INDEX_SD_PATH)) SPIFFS.remove(INDEX_SD_PATH);
-  if(SPIFFS.exists(INDEX_PATH)) SPIFFS.remove(INDEX_PATH);
-  return ret;
-}
-
 void Config::waitConnection(){
 #if I2S_DOUT==255
   return;
@@ -204,56 +103,18 @@ bool Config::prepareForPlaying(uint16_t stationId){
     setSmartStart(0);
   return true;
 }
-void Config::configPostPlaying(uint16_t stationId){
-  if(getMode()==PM_SDCARD) {
-    sdResumePos = 0;
-    saveValue(&store.lastSdStation, stationId);
-  }
+void Config::configPostPlaying(){
   if(store.smartstart!=2) setSmartStart(1);
   if(strcmp(station.title, LANG::const_PlConnect)==0) setTitle("");   // gra: do czasu tytułu ekran pokazuje format
   netserver.requestOnChange(MODE, 0);
 }
 void Config::initPlaylistMode(){
-  uint16_t _lastStation = 0;
-  uint16_t cs = playlistLength();
-  #ifdef USE_SD
-    if(getMode()==PM_SDCARD){
-      if(!sdman.start()){
-        store.play_mode=PM_WEB;
-        Serial.println("SD Mount Failed");
-        changeMode(PM_WEB);
-        _lastStation = store.lastStation;
-      }else{
-        if(_bootDone) Serial.println("SD Mounted"); else BOOTLOG("SD Mounted");
-          if(_bootDone) Serial.println("Waiting for SD card indexing..."); else BOOTLOG("Waiting for SD card indexing...");
-          initSDPlaylist();
-          if(_bootDone) Serial.println("done"); else BOOTLOG("done");
-          _lastStation = store.lastSdStation;
-          
-          if(_lastStation>cs && cs>0){
-            _lastStation=1;
-          }
-          if(_lastStation==0) {
-            _lastStation = _randomStation();
-          }
-      }
-    }else{
-      Serial.println("done");
-      _lastStation = store.lastStation;
-    }
-  #else //ifdef USE_SD
-    store.play_mode=PM_WEB;
-    _lastStation = store.lastStation;
-  #endif
-  if(getMode()==PM_WEB) initPlaylist();
-  log_i("%d" ,_lastStation);
-  if (_lastStation == 0 && cs > 0) {
-    _lastStation = getMode()==PM_WEB?1:_randomStation();
-  }
-  lastStation(_lastStation);
-  saveValue(&store.play_mode, store.play_mode, true, true);
-  _bootDone = true;
-  loadStation(_lastStation);
+  initPlaylist();
+  const uint16_t cs = playlistLength();
+  uint16_t station = store.lastStation;
+  if (station == 0 && cs > 0) station = 1;
+  lastStation(station);
+  loadStation(station);
 }
 
 template <class T> int Config::eepromWrite(int ee, const T& value) {
@@ -277,17 +138,6 @@ void Config::reset(){
   setDefaults();
   delay(500);
   ESP.restart();
-}
-void Config::setSDpos(uint32_t val){
-  if (getMode()==PM_SDCARD){
-    sdResumePos = 0;
-    if(!player.isRunning()){
-      player.setResumeFilePos(val-player.sd_min);
-      player.sendCommand({PR_PLAY, config.store.lastSdStation});
-    }else{
-      player.setFilePos(val-player.sd_min);
-    }
-  }
 }
 void Config::setDefaults() {
   store.config_set = 4262;
@@ -356,12 +206,6 @@ void Config::setDefaults() {
   store.weatherSyncInterval = 30; //min
   eepromWrite(EEPROM_START, store);
 }
-
-void Config::setSnuffle(bool sn){
-  saveValue(&store.sdsnuffle, sn);
-  if(store.sdsnuffle) player.next();
-}
-
 
 void Config::saveVolume(){
   saveValue(&store.volume, store.volume, true, true);
@@ -464,8 +308,8 @@ void Config::initPlaylist() {
 }
 uint16_t Config::playlistLength(){
   uint16_t out = 0;
-  if (SDPLFS()->exists(REAL_INDEX)) {
-    File index = SDPLFS()->open(REAL_INDEX, "r");
+  if (SPIFFS.exists(INDEX_PATH)) {
+    File index = SPIFFS.open(INDEX_PATH, "r");
     out = index.size() / 4;
     index.close();
   }
@@ -484,8 +328,8 @@ bool Config::loadStation(uint16_t ls) {
   if (ls < 1 || ls > cs) {
     ls = 1;
   }
-  File playlist = SDPLFS()->open(REAL_PLAYL, "r");
-  File index = SDPLFS()->open(REAL_INDEX, "r");
+  File playlist = SPIFFS.open(PLAYLIST_PATH, "r");
+  File index = SPIFFS.open(INDEX_PATH, "r");
   index.seek((ls - 1) * 4, SeekSet);
   uint32_t pos;
   index.readBytes((char *) &pos, 4);
@@ -504,8 +348,8 @@ bool Config::loadStation(uint16_t ls) {
 }
 
 char * Config::stationByNum(uint16_t num){
-  File playlist = SDPLFS()->open(REAL_PLAYL, "r");
-  File index = SDPLFS()->open(REAL_INDEX, "r");
+  File playlist = SPIFFS.open(PLAYLIST_PATH, "r");
+  File index = SPIFFS.open(INDEX_PATH, "r");
   index.seek((num - 1) * 4, SeekSet);
   uint32_t pos;
   memset(_stationBuf, 0, sizeof(_stationBuf));
@@ -675,29 +519,6 @@ void Config::setDspOn(bool dspon, bool saveval){
   }
 }
 
-void Config::doSleep(){
-  display.deepsleep();
-#if !defined(ARDUINO_ESP32C3_DEV)
-  if(WAKE_PIN!=255) esp_sleep_enable_ext0_wakeup((gpio_num_t)WAKE_PIN, LOW);
-  esp_sleep_enable_timer_wakeup(config.sleepfor * 60 * 1000000ULL);
-  esp_deep_sleep_start();
-#endif
-}
-
-void Config::doSleepW(){
-  display.deepsleep();
-#if !defined(ARDUINO_ESP32C3_DEV)
-  if(WAKE_PIN!=255) esp_sleep_enable_ext0_wakeup((gpio_num_t)WAKE_PIN, LOW);
-  esp_deep_sleep_start();
-#endif
-}
-
-void Config::sleepForAfter(uint16_t sf, uint16_t sa){
-  sleepfor = sf;
-  if(sa > 0) timekeeper.waitAndDo(sa * 60, doSleep);
-  else doSleep();
-}
-
 void Config::bootInfo() {
   BOOTLOG("************************************************");
   BOOTLOG("  %s %s %s", APP_NAME, YOVERSION, APP_AUTHOR);
@@ -722,7 +543,6 @@ void Config::bootInfo() {
   BOOTLOG("smartstart:\t%d", store.smartstart);
   BOOTLOG("softapdelay:\t%d", store.softapdelay);
   BOOTLOG("encoder:\tl=%d, b=%d, r=%d, pullup=%s", ENC_BTNL, ENC_BTNB, ENC_BTNR, ENC_INTERNALPULLUP?"true":"false");
-  if(SDC_CS!=255) BOOTLOG("SD:\t\t%d", SDC_CS);
   BOOTLOG("------------------------------------------------");
 }
 

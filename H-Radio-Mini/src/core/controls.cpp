@@ -30,7 +30,7 @@ static void IRAM_ATTR readEncoderISR() { encoder.readEncoder_ISR(); }
 static bool     inMenu = false;
 static uint32_t menuTime = 0;            // ostatnia czynność w menu
 
-static bool canPlay() { return network.status == CONNECTED || network.status == SDREADY; }
+static bool canPlay() { return network.status == CONNECTED; }
 
 static void showMenu() {
   menuTime = millis();
@@ -86,14 +86,8 @@ static void onClick() {
   if(inMenu) { if(menuClick()) showMenu(); else closeMenu(); return; }
   if(selecting) { playSelected(); return; }
   if(canPlay() && display.mode() != LOST) player.toggle();
-#ifdef USE_SD
-  else config.changeMode();              // bez WiFi: spróbuj grać z karty
-#endif
 }
 
-#ifdef USE_SD
-static void onDoubleClick() { if(inMenu) { onClick(); return; } selecting = false; config.changeMode(); }
-#endif
 
 void initControls() {
   encoder.begin();
@@ -102,15 +96,12 @@ void initControls() {
   encoder.setAcceleration(config.store.encacc);
   button.attachClick(onClick);
   button.attachLongPressStart(onHold);
-#ifdef USE_SD
-  button.attachDoubleClick(onDoubleClick);
-#endif
   button.setClickTicks(BTN_CLICK_TICKS);
   button.setPressTicks(BTN_PRESS_TICKS);
 }
 
 void loopControls() {
-  if(display.mode() == UPDATING || display.mode() == SDCHANGE) return;
+  if(display.mode() == UPDATING) return;
   if(ctrls_on_loop) ctrls_on_loop();
 
   const int8_t delta = encoder.encoderChanged();

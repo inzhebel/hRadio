@@ -53,7 +53,4 @@ void TimeKeeper::_doAfterWait(){
 void TimeKeeper::_upRSSI(){
   netserver.setRSSI(WiFi.RSSI());
   netserver.requestOnChange(NRSSI, 0);
-#ifdef USE_SD
-  if(display.mode()!=SDCHANGE) player.sendCommand({PR_CHECKSD, 0});
-#endif
 }

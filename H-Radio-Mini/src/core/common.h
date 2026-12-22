@@ -2,9 +2,9 @@
 #define COMMON_H
 #pragma once
 
-enum displayMode_e { PLAYER, VOL, STATIONS, LOST, UPDATING, SLEEPING, SDCHANGE, MENU };
+enum displayMode_e { PLAYER, VOL, STATIONS, LOST, UPDATING, MENU };
 
-enum displayRequestType_e { BOOTSTRING, NEWMODE, NEWTITLE, NEWSTATION, DRAWPLAYLIST, DRAWVOL, DSP_START, WAITFORSD, SDFILEINDEX, NOPE };
+enum displayRequestType_e { BOOTSTRING, NEWMODE, NEWTITLE, NEWSTATION, DRAWPLAYLIST, DRAWVOL, DSP_START, NOPE };
 struct requestParams_t
 {
   displayRequestType_e type;
