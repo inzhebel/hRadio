@@ -5,11 +5,10 @@
 #include <SPI.h>
 #include <SPIFFS.h>
 #include <EEPROM.h>
-#include "../displays/widgets/widgetsconfig.h" //BitrateFormat
+#include "common.h"
 
 #define EEPROM_SIZE       768
 #define EEPROM_START      500
-#define EEPROM_START_IR   0
 #define EEPROM_START_2    10
 #define PLAYLIST_PATH     "/data/playlist.csv"
 #define SSIDS_PATH        "/data/wifi.csv"
@@ -38,36 +37,9 @@ void u8fix(char *src);
 
 void checkAllTasksStack();
 
-struct theme_t {
-  uint16_t background;
-  uint16_t meta;
-  uint16_t metabg;
-  uint16_t metafill;
-  uint16_t title1;
-  uint16_t title2;
-  uint16_t digit;
-  uint16_t div;
-  uint16_t weather;
-  uint16_t vumax;
-  uint16_t vumin;
-  uint16_t clock;
-  uint16_t clockbg;
-  uint16_t seconds;
-  uint16_t dow;
-  uint16_t date;
-  uint16_t heap;
-  uint16_t buffer;
-  uint16_t ip;
-  uint16_t vol;
-  uint16_t rssi;
-  uint16_t bitrate;
-  uint16_t volbarout;
-  uint16_t volbarin;
-  uint16_t plcurrent;
-  uint16_t plcurrentbg;
-  uint16_t plcurrentfill;
-  uint16_t playlist[5];
-};
+/* Układ pól jest taki sam jak w yoRadio 0.9.720, żeby ustawienia zapisane w EEPROM
+   przez oryginalny firmware pozostały ważne. Pola zegara, pogody, wygaszacza,
+   podczerwieni i innych ekranów nie są tu używane. */
 struct config_t
 {
   uint16_t  config_set; //must be 4262
@@ -135,14 +107,6 @@ struct config_t
   uint16_t  weatherSyncInterval;
 };
 
-#if IR_PIN!=255
-struct ircodes_t
-{
-  unsigned int ir_set; //must be 4224
-  uint64_t irVals[20][3];
-};
-#endif
-
 struct station_t
 {
   char name[BUFLEN];
@@ -162,22 +126,12 @@ class Config {
   public:
     config_t store;
     station_t station;
-    theme_t   theme;
-#if IR_PIN!=255
-    int irindex;
-    uint8_t irchck;
-    ircodes_t ircodes;
-#endif
     BitrateFormat configFmt = BF_UNKNOWN;
     neworkItem ssids[5];
     uint8_t ssidsCount;
     uint16_t sleepfor;
     uint32_t sdResumePos;
-    bool     emptyFS;
     uint16_t vuThreshold;
-    uint16_t screensaverTicks;
-    uint16_t screensaverPlayingTicks;
-    bool     isScreensaver;
     int      newConfigMode;
     char      tmpBuf[BUFLEN];
     char     tmpBuf2[BUFLEN];
@@ -186,11 +140,7 @@ class Config {
   public:
     Config() {};
     //void save();
-#if IR_PIN!=255
-    void saveIR();
-#endif
     void init();
-    void loadTheme();
     uint8_t setVolume(uint8_t val);
     void saveVolume();
     void setTone(int8_t bass, int8_t middle, int8_t trebble);
@@ -208,8 +158,7 @@ class Config {
     bool loadStation(uint16_t station);
     bool initNetwork();
     bool saveWifi();
-    void setTimeConf();
-    bool saveWifiFromNextion(const char* post);
+    bool saveWifiLine(const char* post);
     void setSmartStart(uint8_t ss);
     void setBitrateFormat(BitrateFormat fmt) { configFmt = fmt; }
     void initPlaylist();
@@ -225,10 +174,6 @@ class Config {
       else saveValue(&store.lastSdStation, newstation);
     }
     char * stationByNum(uint16_t num);
-    void setTimezone(int8_t tzh, int8_t tzm);
-    void setTimezoneOffset(uint16_t tzo);
-    uint16_t getTimezoneOffset();
-    void setBrightness(bool dosave=false);
     void setDspOn(bool dspon, bool saveval = true);
     void sleepForAfter(uint16_t sleepfor, uint16_t sleepafter=0);
     void bootInfo();
@@ -237,27 +182,13 @@ class Config {
     uint8_t getMode() { return store.play_mode/* & 0b11*/; }
     void initPlaylistMode();
     void reset();
-    void enableScreensaver(bool val);
-    void setScreensaverTimeout(uint16_t val);
-    void setScreensaverBlank(bool val);
-    void setScreensaverPlayingEnabled(bool val);
-    void setScreensaverPlayingTimeout(uint16_t val);
-    void setScreensaverPlayingBlank(bool val);
-    void setSntpOne(const char *val);
-    void setShowweather(bool val);
-    void setWeatherKey(const char *val);
     void setSDpos(uint32_t val);
-#if IR_PIN!=255
-    void setIrBtn(int val);
-#endif
-    void resetSystem(const char *val, uint8_t clientId);
     bool spiffsCleanup();
     void waitConnection();
     char * ipToStr(IPAddress ip);
     bool prepareForPlaying(uint16_t stationId);
     void configPostPlaying(uint16_t stationId);
     FS* SDPLFS(){ return _SDplaylistFS; }
-    bool isRTCFound(){ return _rtcFound; };
     template <typename T>
     size_t getAddr(const T *field) const {
       return (size_t)((const uint8_t *)field - (const uint8_t *)&store) + EEPROM_START;
@@ -291,14 +222,10 @@ class Config {
     template <class T> int eepromWrite(int ee, const T& value);
     template <class T> int eepromRead(int ee, T& value);
     bool _bootDone;
-    bool _rtcFound;
     FS* _SDplaylistFS;
     void setDefaults();
     static void doSleep();
-    uint16_t color565(uint8_t r, uint8_t g, uint8_t b);
     void _setupVersion();
-    void _initHW();
-    bool _isFSempty();
     uint16_t _randomStation(){
       randomSeed(esp_random() ^ millis());
       uint16_t station = random(1, store.countStation);
@@ -307,7 +234,7 @@ class Config {
 };
 
 extern Config config;
-#if DSP_HSPI || TS_HSPI || VS_HSPI
+#if VS_HSPI
 extern SPIClass  SPI2;
 #endif
 

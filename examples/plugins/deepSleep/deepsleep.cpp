@@ -10,7 +10,7 @@
 #include "../../core/display.h"
 
 #define SLEEP_DELAY     60        /* 1 min        deep sleep delay                                                */
-#define WAKEUP_PIN      ENC_BTNB  /*              wakeup pin (one of: BTN_XXXX, ENC_BTNB, ENC2_BTNB)              */
+#define WAKEUP_PIN      ENC_BTNB  /*              wakeup pin (ENC_BTNB)                                      */
                                   /*              must be one of: 0,2,4,12,13,14,15,25,26,27,32,33,34,35,36,39    */
 #define WAKEUP_LEVEL    LOW       /*              wakeup level (usually LOW)                                      */
 
@@ -23,7 +23,6 @@ deepSleep::deepSleep() {
 }
 
 void goToSleep(){
-  if(BRIGHTNESS_PIN!=255) analogWrite(BRIGHTNESS_PIN, 0);               /*  BRIGHTNESS_PIN added in v0.7.330      */
   if(display.deepsleep()) {                                             /*  if deep sleep is possible             */
     esp_deep_sleep_start();                                             /*  go to sleep                           */
   }else{                                                                /*  else                                  */

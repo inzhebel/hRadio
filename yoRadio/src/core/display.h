@@ -1,116 +1,49 @@
 #ifndef display_h
 #define display_h
+#include "Arduino.h"
 #include "common.h"
 
-#if DSP_MODEL==DSP_DUMMY
-#define DUMMYDISPLAY
-#endif
+#define LCD_COLS 16
+#define LCD_ROWS 2
 
-#ifndef DUMMYDISPLAY
-class ScrollWidget;
-class PlayListWidget;
-class BitrateWidget;
-class FillWidget;
-class SliderWidget;
-class Pager;
-class Page;
-class VuWidget;
-class NumWidget;
-class ClockWidget;
-class TextWidget;
-    
+/* Ekran LCD 1602 na I2C. Do samego wyświetlacza pisze wyłącznie zadanie DspTask;
+   reszta programu wysyła mu polecenia przez putRequest(). */
 class Display {
   public:
-    uint16_t currentPlItem;
-    uint16_t numOfNextStation;
-    displayMode_e _mode;
+    volatile uint16_t currentPlItem = 0;   // stacja wskazana na liście
   public:
-    Display() {};
-    ~Display();
-    displayMode_e mode() { return _mode; }
-    void mode(displayMode_e m) { _mode=m; }
     void init();
     void loop();
-    void _start();
-    bool ready() { return _bootStep==2; }
-    void resetQueue();
+    bool ready() { return _ready; }
+    displayMode_e mode() { return _mode; }
     void putRequest(displayRequestType_e type, int payload=0);
-    void flip();
-    void invert();
+    void resetQueue();
     bool deepsleep();
     void wakeup();
-    void setContrast();
-    void lock()   { _locked=true; }
-    void unlock() { _locked=false; }
-    uint16_t width();
-    uint16_t height();
   private:
-    ScrollWidget *_meta, *_title1, *_plcurrent, *_weather, *_title2;
-    PlayListWidget *_plwidget;
-    BitrateWidget *_fullbitrate;
-    FillWidget *_metabackground, *_plbackground;
-    SliderWidget *_volbar, *_heapbar;
-    Pager *_pager;
-    Page *_footer;
-    VuWidget *_vuwidget;
-    NumWidget *_nums;
-    ClockWidget *_clock;
-    Page *_boot;
-    TextWidget *_bootstring, *_volip, *_voltxt, *_rssi, *_bitrate;
-    bool _locked = false;
-    uint8_t _bootStep;
-    void _time(bool redraw = false);
-    void _apScreen();
-    void _swichMode(displayMode_e newmode);
-    void _drawPlaylist();
-    void _volume();
-    void _title();
-    void _station();
-    void _drawNextStationNum(uint16_t num);
-    void _createDspTask();
-    void _showDialog(const char *title);
-    void _buildPager();
-    void _bootScreen();
-    void _layoutChange(bool played);
-    void _setRSSI(int rssi);
-};
-
-#else
-
-class Display {
-  public:
-    uint16_t currentPlItem;
-    uint16_t numOfNextStation;
-    displayMode_e _mode;
-  public:
-    Display() {};
-    displayMode_e mode() { return _mode; }
-    void mode(displayMode_e m) { _mode=m; }
-    void init();
+    struct Line {
+      char     text[BUFLEN*2];
+      uint16_t len;
+      uint16_t pos;
+      uint32_t next;
+    };
+    volatile displayMode_e _mode = PLAYER;
+    volatile bool _ready = false;
+    volatile bool _wantOn = true, _isOn = true;
+    bool _started = false;
+    Line _line[LCD_ROWS];
+    char _shown[LCD_ROWS][LCD_COLS];
+    void _set(uint8_t row, const char *utf8);
+    void _setRaw(uint8_t row, const char *ascii);
+    void _render();
+    void _handle(const requestParams_t &request);
     void _start();
-    void putRequest(displayRequestType_e type, int payload=0);
-    void loop(){}
-    bool ready() { return true; }
-    void resetQueue(){}
-    void centerText(const char* text, uint8_t y, uint16_t fg, uint16_t bg){}
-    void rightText(const char* text, uint8_t y, uint16_t fg, uint16_t bg){}
-    void flip(){}
-    void invert(){}
-    void setContrast(){}
-    bool deepsleep(){return true;}
-    void wakeup(){}
-    void printPLitem(uint8_t pos, const char* item){}
-    void lock()   {}
-    void unlock() {}
-    uint16_t width(){ return 0; }
-    uint16_t height(){ return 0; }
-  private:
+    void _draw();
+    void _drawVolume();
+    void _drawStation();
     void _createDspTask();
 };
-
-#endif
 
 extern Display display;
-
 
 #endif

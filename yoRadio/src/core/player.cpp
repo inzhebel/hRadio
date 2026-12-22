@@ -6,11 +6,8 @@
 #include "sdmanager.h"
 #include "netserver.h"
 #include "timekeeper.h"
-#include "../displays/tools/l10n.h"
+#include "texts.h"
 #include "../pluginsManager/pluginsManager.h"
-#ifdef USE_NEXTION
-#include "../displays/nextion.h"
-#endif
 Player player;
 QueueHandle_t playerQueue;
 
@@ -104,14 +101,9 @@ void Player::_stop(bool alreadyStopped){
   if(!_hasError) config.setTitle((display.mode()==LOST || display.mode()==UPDATING)?"":LANG::const_PlStopped);
   config.station.bitrate = 0;
   config.setBitrateFormat(BF_UNKNOWN);
-  #ifdef USE_NEXTION
-    nextion.bitrate(config.station.bitrate);
-  #endif
   setDefaults();
   if(!alreadyStopped) stopSong();
   netserver.requestOnChange(BITRATE, 0);
-  display.putRequest(DBITRATE);
-  display.putRequest(PSTOP);
   //setDefaults();
   //if(!alreadyStopped) stopSong();
   if(!lockOutput) stopInfo();
@@ -175,10 +167,6 @@ void Player::loop() {
         break;
       }
       #endif
-      case PR_VUTONUS: {
-        if(config.vuThreshold>10) config.vuThreshold -=10;
-        break;
-      }
       case PR_BURL: {
       #ifdef MQTT_ROOT_TOPIC
         if(strlen(burl)>0){
@@ -252,7 +240,6 @@ void Player::browseUrl(){
   remoteStationName = true;
   config.setDspOn(1);
   resumeAfterUrl = _status==PLAYING;
-  display.putRequest(PSTOP);
   setOutputPins(false);
   config.setTitle(LANG::const_PlConnect);
   if (connecttohost(burl)){
@@ -260,7 +247,6 @@ void Player::browseUrl(){
     config.setTitle("");
     netserver.requestOnChange(MODE, 0);
     setOutputPins(true);
-    display.putRequest(PSTART);
     if (player_on_start_play) player_on_start_play();
     pm.on_start_play();
   }else{

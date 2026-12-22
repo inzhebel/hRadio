@@ -1,8 +1,8 @@
 #ifndef optionschecker_h
 #define optionschecker_h
 
-#if REAL_LEDBUILTIN==TFT_RST
-#  error LED_BUILTIN IS THE SAME AS TFT_RST. Check it in myoptions.h
+#if ENC_BTNL==255 || ENC_BTNR==255 || ENC_BTNB==255
+#  error USTAW PINY GALKI: ENC_BTNL, ENC_BTNR I ENC_BTNB W PLIKU myoptions.h
 #endif
 
 #if REAL_LEDBUILTIN==VS1053_RST

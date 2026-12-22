@@ -1,36 +1,21 @@
 #ifndef timekeeper_h
 #define timekeeper_h
 #pragma once
+#include <stdint.h>
 
-void _syncTask(void * pvParameters);
-bool _getWeather();
-
+/* Odliczanie zdarzeń okresowych i opóźnionych. Zegara i synchronizacji czasu tu nie ma. */
 class TimeKeeper {
   public:
-    volatile bool forceWeather;
-    volatile bool forceTimeSync;
-    volatile bool busy;
-    char *weatherBuf;
-  public:
-    TimeKeeper();
-    bool loop0();
-    bool loop1();
-    void timeTask();
-    void weatherTask();
+    void loop0();   // rdzeń 0 (DspTask)
+    void loop1();   // rdzeń 1 (odtwarzacz)
     void waitAndReturnPlayer(uint8_t time_s);
-    void waitAndDo(uint8_t time_s, void (*callback)());
+    void waitAndDo(uint32_t time_s, void (*callback)());
   private:
-    uint32_t _returnPlayerTime, _doAfterTime;
-    void (*_aftercallback)();
-    void (*_watchdogcallback)();
+    volatile uint32_t _returnPlayerTime = 0, _doAfterTime = 0;
+    void (*_aftercallback)() = nullptr;
     void _upRSSI();
-    void _upSDPos();
-    void _upClock();
-    void _upScreensaver();
     void _returnPlayer();
     void _doAfterWait();
-    void _doWatchDog();
-    
 };
 
 extern TimeKeeper timekeeper;

@@ -7,19 +7,11 @@
 #include "controls.h"
 #include "timekeeper.h"
 #include "telnet.h"
-#include "rtcsupport.h"
-#include "../displays/tools/l10n.h"
+#include "texts.h"
 #ifdef USE_SD
 #include "sdmanager.h"
 #endif
-#ifdef USE_NEXTION
-#include "../displays/nextion.h"
-#endif
 #include <cstddef>
-
-#if DSP_MODEL==DSP_DUMMY
-#define DUMMYDISPLAY
-#endif
 
 Config config;
 
@@ -28,50 +20,12 @@ void u8fix(char *src){
   if ((uint8_t)last >= 0xC2) src[strlen(src)-1]='\0';
 }
 
-bool Config::_isFSempty() {
-  const char* reqiredFiles[] = {"dragpl.js.gz","ir.css.gz","irrecord.html.gz","ir.js.gz","logo.svg.gz","options.html.gz","player.html.gz","script.js.gz",
-                                "style.css.gz","updform.html.gz","theme.css"};
-  const uint8_t reqiredFilesSize = 11;
-  char fullpath[28];
-  if(SPIFFS.exists("/www/settings.html")) SPIFFS.remove("/www/settings.html");
-  if(SPIFFS.exists("/www/update.html")) SPIFFS.remove("/www/update.html");
-  if(SPIFFS.exists("/www/index.html")) SPIFFS.remove("/www/index.html");
-  if(SPIFFS.exists("/www/ir.html")) SPIFFS.remove("/www/ir.html");
-  if(SPIFFS.exists("/www/elogo.png")) SPIFFS.remove("/www/elogo.png");
-  if(SPIFFS.exists("/www/elogo84.png")) SPIFFS.remove("/www/elogo84.png");
-  for (uint8_t i=0; i<reqiredFilesSize; i++){
-    sprintf(fullpath, "/www/%s", reqiredFiles[i]);
-    if(!SPIFFS.exists(fullpath)) {
-      Serial.println(fullpath);
-      return true;
-    }
-  }
-  return false;
-}
-
 void Config::init() {
   EEPROM.begin(EEPROM_SIZE);
   sdResumePos = 0;
-  screensaverTicks = 0;
-  screensaverPlayingTicks = 0;
   newConfigMode = 0;
-  isScreensaver = false;
   memset(tmpBuf, 0, BUFLEN);
   //bootInfo();
-#if RTCSUPPORTED
-  _rtcFound = false;
-  BOOTLOG("RTC begin(SDA=%d,SCL=%d)", RTC_SDA, RTC_SCL);
-  if(rtc.init()){
-    BOOTLOG("done");
-    _rtcFound = true;
-  }else{
-    BOOTLOG("[ERROR] - Couldn't find RTC");
-  }
-#endif
-  emptyFS = true;
-#if IR_PIN!=255
-    irindex=-1;
-#endif
 #if defined(SD_SPIPINS) || SD_HSPI
   #if !defined(SD_SPIPINS)
     SDSPI.begin();
@@ -89,14 +43,12 @@ void Config::init() {
   BOOTLOG("CONFIG_VERSION\t%d", store.version);
   store.play_mode = store.play_mode & 0b11;
   if(store.play_mode>1) store.play_mode=PM_WEB;
-  _initHW();
+  store.vumeter = false;
   if (!SPIFFS.begin(true)) {
     Serial.println("##[ERROR]#\tSPIFFS Mount Failed");
     return;
   }
   BOOTLOG("SPIFFS mounted");
-  emptyFS = _isFSempty();
-  if(emptyFS) BOOTLOG("SPIFFS is empty!");
   ssidsCount = 0;
   #ifdef USE_SD
   _SDplaylistFS = getMode()==PM_SDCARD?&sdman:(true?&SPIFFS:_SDplaylistFS);
@@ -104,7 +56,6 @@ void Config::init() {
   _SDplaylistFS = &SPIFFS;
   #endif
   _bootDone=false;
-  setTimeConf();
 }
 
 void Config::_setupVersion(){
@@ -235,17 +186,10 @@ char * Config::ipToStr(IPAddress ip){
 bool Config::prepareForPlaying(uint16_t stationId){
   setDspOn(1);
   vuThreshold = 0;
-  screensaverTicks=SCREENSAVERSTARTUPDELAY;
-  screensaverPlayingTicks=SCREENSAVERSTARTUPDELAY;
-  if(getMode()!=PM_SDCARD) {
-    display.putRequest(PSTOP);
-  }
-  
   if(!loadStation(stationId)) return false;
-  setTitle(getMode()==PM_WEB?LANG::const_PlConnect:"[next track]");
+  setTitle(LANG::const_PlConnect);
   station.bitrate=0;
   setBitrateFormat(BF_UNKNOWN);
-  display.putRequest(DBITRATE);
   display.putRequest(NEWSTATION);
   display.putRequest(NEWMODE, PLAYER);
   netserver.requestOnChange(STATION, 0);
@@ -263,8 +207,6 @@ void Config::configPostPlaying(uint16_t stationId){
   }
   if(store.smartstart!=2) setSmartStart(1);
   netserver.requestOnChange(MODE, 0);
-  //display.putRequest(NEWMODE, PLAYER);
-  display.putRequest(PSTART);
 }
 void Config::initPlaylistMode(){
   uint16_t _lastStation = 0;
@@ -298,7 +240,7 @@ void Config::initPlaylistMode(){
     store.play_mode=PM_WEB;
     _lastStation = store.lastStation;
   #endif
-  if(getMode()==PM_WEB && !emptyFS) initPlaylist();
+  if(getMode()==PM_WEB) initPlaylist();
   log_i("%d" ,_lastStation);
   if (_lastStation == 0 && cs > 0) {
     _lastStation = getMode()==PM_WEB?1:_randomStation();
@@ -307,62 +249,6 @@ void Config::initPlaylistMode(){
   saveValue(&store.play_mode, store.play_mode, true, true);
   _bootDone = true;
   loadStation(_lastStation);
-}
-
-void Config::_initHW(){
-  loadTheme();
-  #if IR_PIN!=255
-  eepromRead(EEPROM_START_IR, ircodes);
-  if(ircodes.ir_set!=4224){
-    ircodes.ir_set=4224;
-    memset(ircodes.irVals, 0, sizeof(ircodes.irVals));
-  }
-  #endif
-  #if BRIGHTNESS_PIN!=255
-    pinMode(BRIGHTNESS_PIN, OUTPUT);
-    setBrightness(false);
-  #endif
-}
-
-uint16_t Config::color565(uint8_t r, uint8_t g, uint8_t b)
-{
-  return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
-}
-
-void Config::loadTheme(){
-  theme.background    = color565(COLOR_BACKGROUND);
-  theme.meta          = color565(COLOR_STATION_NAME);
-  theme.metabg        = color565(COLOR_STATION_BG);
-  theme.metafill      = color565(COLOR_STATION_FILL);
-  theme.title1        = color565(COLOR_SNG_TITLE_1);
-  theme.title2        = color565(COLOR_SNG_TITLE_2);
-  theme.digit         = color565(COLOR_DIGITS);
-  theme.div           = color565(COLOR_DIVIDER);
-  theme.weather       = color565(COLOR_WEATHER);
-  theme.vumax         = color565(COLOR_VU_MAX);
-  theme.vumin         = color565(COLOR_VU_MIN);
-  theme.clock         = color565(COLOR_CLOCK);
-  theme.clockbg       = color565(COLOR_CLOCK_BG);
-  theme.seconds       = color565(COLOR_SECONDS);
-  theme.dow           = color565(COLOR_DAY_OF_W);
-  theme.date          = color565(COLOR_DATE);
-  theme.heap          = color565(COLOR_HEAP);
-  theme.buffer        = color565(COLOR_BUFFER);
-  theme.ip            = color565(COLOR_IP);
-  theme.vol           = color565(COLOR_VOLUME_VALUE);
-  theme.rssi          = color565(COLOR_RSSI);
-  theme.bitrate       = color565(COLOR_BITRATE);
-  theme.volbarout     = color565(COLOR_VOLBAR_OUT);
-  theme.volbarin      = color565(COLOR_VOLBAR_IN);
-  theme.plcurrent     = color565(COLOR_PL_CURRENT);
-  theme.plcurrentbg   = color565(COLOR_PL_CURRENT_BG);
-  theme.plcurrentfill = color565(COLOR_PL_CURRENT_FILL);
-  theme.playlist[0]   = color565(COLOR_PLAYLIST_0);
-  theme.playlist[1]   = color565(COLOR_PLAYLIST_1);
-  theme.playlist[2]   = color565(COLOR_PLAYLIST_2);
-  theme.playlist[3]   = color565(COLOR_PLAYLIST_3);
-  theme.playlist[4]   = color565(COLOR_PLAYLIST_4);
-  #include "../displays/tools/tftinverttitle.h"
 }
 
 template <class T> int Config::eepromWrite(int ee, const T& value) {
@@ -387,68 +273,6 @@ void Config::reset(){
   delay(500);
   ESP.restart();
 }
-void Config::enableScreensaver(bool val){
-  saveValue(&store.screensaverEnabled, val);
-#ifndef DSP_LCD
-  display.putRequest(NEWMODE, PLAYER);
-#endif
-}
-void Config::setScreensaverTimeout(uint16_t val){
-  val=constrain(val,5,65520);
-  saveValue(&store.screensaverTimeout, val);
-#ifndef DSP_LCD
-  display.putRequest(NEWMODE, PLAYER);
-#endif
-}
-void Config::setScreensaverBlank(bool val){
-  saveValue(&store.screensaverBlank, val);
-#ifndef DSP_LCD
-  display.putRequest(NEWMODE, PLAYER);
-#endif
-}
-void Config::setScreensaverPlayingEnabled(bool val){
-  saveValue(&store.screensaverPlayingEnabled, val);
-#ifndef DSP_LCD
-  display.putRequest(NEWMODE, PLAYER);
-#endif
-}
-void Config::setScreensaverPlayingTimeout(uint16_t val){
-  val=constrain(val,1,1080);
-  config.saveValue(&config.store.screensaverPlayingTimeout, val);
-#ifndef DSP_LCD
-  display.putRequest(NEWMODE, PLAYER);
-#endif
-}
-void Config::setScreensaverPlayingBlank(bool val){
-  saveValue(&store.screensaverPlayingBlank, val);
-#ifndef DSP_LCD
-  display.putRequest(NEWMODE, PLAYER);
-#endif
-}
-void Config::setSntpOne(const char *val){
-  bool tzdone = false;
-  if (strlen(val) > 0 && strlen(store.sntp2) > 0) {
-    configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), val, store.sntp2);
-    tzdone = true;
-  } else if (strlen(val) > 0) {
-    configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), val);
-    tzdone = true;
-  }
-  if (tzdone) {
-    timekeeper.forceTimeSync = true;
-    saveValue(config.store.sntp1, val, 35);
-  }
-}
-void Config::setShowweather(bool val){
-  config.saveValue(&config.store.showweather, val);
-  timekeeper.forceWeather = true;
-  display.putRequest(SHOWWEATHER);
-}
-void Config::setWeatherKey(const char *val){
-  saveValue(store.weatherkey, val, WEATHERKEY_LENGTH);
-  display.putRequest(NEWMODE, CLEAR);
-  display.putRequest(NEWMODE, PLAYER);
-}
 void Config::setSDpos(uint32_t val){
   if (getMode()==PM_SDCARD){
     sdResumePos = 0;
@@ -460,92 +284,6 @@ void Config::setSDpos(uint32_t val){
     }
   }
 }
-#if IR_PIN!=255
-void Config::setIrBtn(int val){
-  irindex = val;
-  netserver.irRecordEnable = (irindex >= 0);
-  irchck = 0;
-  netserver.irValsToWs();
-  if (irindex < 0) saveIR();
-}
-#endif
-void Config::resetSystem(const char *val, uint8_t clientId){
-  if (strcmp(val, "system") == 0) {
-    saveValue(&store.smartstart, (uint8_t)2, false);
-    saveValue(&store.audioinfo, false, false);
-    saveValue(&store.vumeter, false, false);
-    saveValue(&store.softapdelay, (uint8_t)0, false);
-    saveValue(&store.abuff, (uint16_t)(VS1053_CS==255?7:10), false);
-    saveValue(&store.telnet, true);
-    saveValue(&store.watchdog, true);
-    snprintf(store.mdnsname, MDNS_LENGTH, "yoradio-%x", (unsigned int)getChipId());
-    saveValue(store.mdnsname, store.mdnsname, MDNS_LENGTH, true, true);
-    display.putRequest(NEWMODE, CLEAR); display.putRequest(NEWMODE, PLAYER);
-    netserver.requestOnChange(GETSYSTEM, clientId);
-    return;
-  }
-  if (strcmp(val, "screen") == 0) {
-    saveValue(&store.flipscreen, false, false);
-    display.flip();
-    saveValue(&store.invertdisplay, false, false);
-    display.invert();
-    saveValue(&store.dspon, true, false);
-    store.brightness = 100;
-    setBrightness(false);
-    saveValue(&store.contrast, (uint8_t)55, false);
-    display.setContrast();
-    saveValue(&store.numplaylist, false);
-    saveValue(&store.screensaverEnabled, false);
-    saveValue(&store.screensaverTimeout, (uint16_t)20);
-    saveValue(&store.screensaverBlank, false);
-    saveValue(&store.screensaverPlayingEnabled, false);
-    saveValue(&store.screensaverPlayingTimeout, (uint16_t)5);
-    saveValue(&store.screensaverPlayingBlank, false);
-    display.putRequest(NEWMODE, CLEAR); display.putRequest(NEWMODE, PLAYER);
-    netserver.requestOnChange(GETSCREEN, clientId);
-    return;
-  }
-  if (strcmp(val, "timezone") == 0) {
-    saveValue(&store.tzHour, (int8_t)3, false);
-    saveValue(&store.tzMin, (int8_t)0, false);
-    saveValue(store.sntp1, "pool.ntp.org", 35, false);
-    saveValue(store.sntp2, "0.ru.pool.ntp.org", 35);
-    saveValue(&store.timeSyncInterval, (uint16_t)60);
-    saveValue(&store.timeSyncIntervalRTC, (uint16_t)24);
-    configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), store.sntp1, store.sntp2);
-    timekeeper.forceTimeSync = true;
-    netserver.requestOnChange(GETTIMEZONE, clientId);
-    return;
-  }
-  if (strcmp(val, "weather") == 0) {
-    saveValue(&store.showweather, false, false);
-    saveValue(store.weatherlat, "55.7512", 10, false);
-    saveValue(store.weatherlon, "37.6184", 10, false);
-    saveValue(store.weatherkey, "", WEATHERKEY_LENGTH);
-    saveValue(&store.weatherSyncInterval, (uint16_t)30);
-    //network.trueWeather=false;
-    display.putRequest(NEWMODE, CLEAR); display.putRequest(NEWMODE, PLAYER);
-    netserver.requestOnChange(GETWEATHER, clientId);
-    return;
-  }
-  if (strcmp(val, "controls") == 0) {
-    saveValue(&store.volsteps, (uint8_t)1, false);
-    saveValue(&store.fliptouch, false, false);
-    saveValue(&store.dbgtouch, false, false);
-    saveValue(&store.skipPlaylistUpDown, false);
-    setEncAcceleration(200);
-    setIRTolerance(40);
-    netserver.requestOnChange(GETCONTROLS, clientId);
-    return;
-  }
-  if (strcmp(val, "1") == 0) {
-    config.reset();
-    return;
-  }
-}
-
-
-
 void Config::setDefaults() {
   store.config_set = 4262;
   store.version = CONFIG_VERSION;
@@ -582,7 +320,7 @@ void Config::setDefaults() {
   store._reserved = 0;
   store.lastSdStation = 0;
   store.sdsnuffle = false;
-  store.volsteps = 1;
+  store.volsteps = 5;
   store.encacc = 200;
   store.play_mode = 0;
   store.irtlp = 35;
@@ -614,29 +352,11 @@ void Config::setDefaults() {
   eepromWrite(EEPROM_START, store);
 }
 
-void Config::setTimezone(int8_t tzh, int8_t tzm) {
-  saveValue(&store.tzHour, tzh, false);
-  saveValue(&store.tzMin, tzm);
-}
-
-void Config::setTimezoneOffset(uint16_t tzo) {
-  saveValue(&store.timezoneOffset, tzo);
-}
-
-uint16_t Config::getTimezoneOffset() {
-  return 0; // TODO
-}
-
 void Config::setSnuffle(bool sn){
   saveValue(&store.sdsnuffle, sn);
   if(store.sdsnuffle) player.next();
 }
 
-#if IR_PIN!=255
-void Config::saveIR(){
-  eepromWrite(EEPROM_START_IR, ircodes);
-}
-#endif
 
 void Config::saveVolume(){
   saveValue(&store.volume, store.volume, true, true);
@@ -664,7 +384,7 @@ void Config::setSmartStart(uint8_t ss) {
 void Config::setBalance(int8_t balance) {
   saveValue(&store.balance, balance);
   player.setBalance(store.balance);
-  netserver.requestOnChange(BALANCE, 0);
+  netserver.requestOnChange(EQUALIZER, 0);
 }
 
 uint8_t Config::setLastStation(uint16_t val) {
@@ -741,11 +461,11 @@ bool Config::loadStation(uint16_t ls) {
   if (cs == 0) {
     memset(station.url, 0, BUFLEN);
     memset(station.name, 0, BUFLEN);
-    strncpy(station.name, "ёRadio", BUFLEN);
+    strncpy(station.name, "yoRadio", BUFLEN);
     station.ovol = 0;
     return false;
   }
-  if (ls > playlistLength()) {
+  if (ls < 1 || ls > cs) {
     ls = 1;
   }
   File playlist = SDPLFS()->open(REAL_PLAYL, "r");
@@ -888,7 +608,7 @@ bool Config::parseSsid(const char* line, char* ssid, char* pass) {
   return true;
 }
 
-bool Config::saveWifiFromNextion(const char* post){
+bool Config::saveWifiLine(const char* post){
   File file = SPIFFS.open(SSIDS_PATH, "w");
   if (!file) {
     return false;
@@ -908,14 +628,6 @@ bool Config::saveWifi() {
   return true;
 }
 
-void Config::setTimeConf(){
-  if(strlen(store.sntp1)>0 && strlen(store.sntp2)>0){
-    configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), store.sntp1, store.sntp2);
-  }else if(strlen(store.sntp1)>0){
-    configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), store.sntp1);
-  }
-}
-
 bool Config::initNetwork() {
   File file = SPIFFS.open(SSIDS_PATH, "r");
   if (!file || file.isDirectory()) {
@@ -923,7 +635,7 @@ bool Config::initNetwork() {
   }
   char ssidval[30], passval[40];
   uint8_t c = 0;
-  while (file.available()) {
+  while (file.available() && c < 5) {
     if (parseSsid(file.readStringUntil('\n').c_str(), ssidval, passval)) {
       strlcpy(ssids[c].ssid, ssidval, 30);
       strlcpy(ssids[c].password, passval, 40);
@@ -935,59 +647,20 @@ bool Config::initNetwork() {
   return true;
 }
 
-void Config::setBrightness(bool dosave){
-#if BRIGHTNESS_PIN!=255
-  if(!store.dspon && dosave) {
-    display.wakeup();
-  }
-  analogWrite(BRIGHTNESS_PIN, map(store.brightness, 0, 100, 0, 255));
-  if(!store.dspon) store.dspon = true;
-  if(dosave){
-    saveValue(&store.brightness, store.brightness, false, true);
-    saveValue(&store.dspon, store.dspon, true, true);
-  }
-#endif
-#ifdef USE_NEXTION
-  nextion.wake();
-  char cmd[15];
-  snprintf(cmd, 15, "dims=%d", store.brightness);
-  nextion.putcmd(cmd);
-  if(!store.dspon) store.dspon = true;
-  if(dosave){
-    saveValue(&store.brightness, store.brightness, false, true);
-    saveValue(&store.dspon, store.dspon, true, true);
-  }
-#endif
-}
-
 void Config::setDspOn(bool dspon, bool saveval){
   if(saveval){
     store.dspon = dspon;
     saveValue(&store.dspon, store.dspon, true, true);
   }
-#ifdef USE_NEXTION
-  if(!dspon) nextion.sleep();
-  else nextion.wake();
-#endif
   if(!dspon){
-#if BRIGHTNESS_PIN!=255
-  analogWrite(BRIGHTNESS_PIN, 0);
-#endif
     display.deepsleep();
   }else{
     display.wakeup();
-#if BRIGHTNESS_PIN!=255
-  analogWrite(BRIGHTNESS_PIN, map(store.brightness, 0, 100, 0, 255));
-#endif
   }
 }
 
 void Config::doSleep(){
-  if(BRIGHTNESS_PIN!=255) analogWrite(BRIGHTNESS_PIN, 0);
   display.deepsleep();
-#ifdef USE_NEXTION
-  nextion.sleep();
-#endif
 #if !defined(ARDUINO_ESP32C3_DEV)
   if(WAKE_PIN!=255) esp_sleep_enable_ext0_wakeup((gpio_num_t)WAKE_PIN, LOW);
   esp_sleep_enable_timer_wakeup(config.sleepfor * 60 * 1000000ULL);
@@ -996,11 +669,7 @@ void Config::doSleep(){
 }
 
 void Config::doSleepW(){
-  if(BRIGHTNESS_PIN!=255) analogWrite(BRIGHTNESS_PIN, 0);
   display.deepsleep();
-#ifdef USE_NEXTION
-  nextion.sleep();
-#endif
 #if !defined(ARDUINO_ESP32C3_DEV)
   if(WAKE_PIN!=255) esp_sleep_enable_ext0_wakeup((gpio_num_t)WAKE_PIN, LOW);
   esp_deep_sleep_start();
@@ -1026,7 +695,7 @@ void Config::bootInfo() {
     chipId |= ((ESP.getEfuseMac() >> (40 - i)) & 0xff) << i;
   }
   BOOTLOG("chip:\t\tmodel: %s | rev: %d | id: %lu | cores: %d | psram: %lu", ESP.getChipModel(), ESP.getChipRevision(), chipId, ESP.getChipCores(), ESP.getPsramSize());
-  BOOTLOG("display:\t%d", DSP_MODEL);
+  BOOTLOG("display:\tLCD1602 I2C 0x%02X (SDA=%d, SCL=%d)", SCREEN_ADDRESS, I2C_SDA, I2C_SCL);
   if(VS1053_CS==255) {
     BOOTLOG("audio:\t\t%s (%d, %d, %d)", "I2S", I2S_DOUT, I2S_BCLK, I2S_LRC);
   }else{
@@ -1034,16 +703,8 @@ void Config::bootInfo() {
   }
   BOOTLOG("audioinfo:\t%s", store.audioinfo?"true":"false");
   BOOTLOG("smartstart:\t%d", store.smartstart);
-  BOOTLOG("vumeter:\t%s", store.vumeter?"true":"false");
   BOOTLOG("softapdelay:\t%d", store.softapdelay);
-  BOOTLOG("flipscreen:\t%s", store.flipscreen?"true":"false");
-  BOOTLOG("invertdisplay:\t%s", store.invertdisplay?"true":"false");
-  BOOTLOG("showweather:\t%s", store.showweather?"true":"false");
-  BOOTLOG("buttons:\tleft=%d, center=%d, right=%d, up=%d, down=%d, mode=%d, pullup=%s", 
-          BTN_LEFT, BTN_CENTER, BTN_RIGHT, BTN_UP, BTN_DOWN, BTN_MODE, BTN_INTERNALPULLUP?"true":"false");
-  BOOTLOG("encoders:\tl1=%d, b1=%d, r1=%d, pullup=%s, l2=%d, b2=%d, r2=%d, pullup=%s", 
-          ENC_BTNL, ENC_BTNB, ENC_BTNR, ENC_INTERNALPULLUP?"true":"false", ENC2_BTNL, ENC2_BTNB, ENC2_BTNR, ENC2_INTERNALPULLUP?"true":"false");
-  BOOTLOG("ir:\t\t%d", IR_PIN);
+  BOOTLOG("encoder:\tl=%d, b=%d, r=%d, pullup=%s", ENC_BTNL, ENC_BTNB, ENC_BTNR, ENC_INTERNALPULLUP?"true":"false");
   if(SDC_CS!=255) BOOTLOG("SD:\t\t%d", SDC_CS);
   BOOTLOG("------------------------------------------------");
 }

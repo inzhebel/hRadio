@@ -7,13 +7,10 @@ enum n_Status_e { CONNECTED, SOFT_AP, FAILED, SDREADY };
 class MyNetwork {
   public:
     n_Status_e status;
-    struct tm timeinfo;
     bool lostPlaying = false, beginReconnect = false;
   public:
     MyNetwork() {};
     void begin();
-    void requestTimeSync(bool withTelnetOutput=false, uint8_t clientId=0);
-    void requestWeatherSync();
     void setWifiParams();
     bool wifiBegin(bool silent=false);
   private:

@@ -184,8 +184,6 @@ void Telnet::on_connect(const char* str, uint8_t clientId) {
 
 void Telnet::info() {
   telnet.printf("##CLI.INFO#\n");
-  strftime(config.tmpBuf, sizeof(config.tmpBuf), "%Y-%m-%dT%H:%M:%S+03:00", &network.timeinfo);
-  telnet.printf("##SYS.DATE#: %s\n", config.tmpBuf); //TODO timezone offset
   telnet.printf("##CLI.NAMESET#: %d %s\n", config.lastStation(), config.station.name);
   if (player.status() == PLAYING) {
     telnet.printf("##CLI.META#: %s\n",  config.station.title);
@@ -245,10 +243,6 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
       player.stepVol(true);
       return;
     }
-    if (strcmp(str, "sys.date") == 0 || strcmp(str, "date") == 0 || strcmp(str, "time") == 0) {
-      network.requestTimeSync(true, clientId > MAX_TLN_CLIENTS?clientId:0);
-      return;
-    }
     int volume;
     if (sscanf(str, "vol(%d)", &volume) == 1 || sscanf(str, "cli.vol(\"%d\")", &volume) == 1 || sscanf(str, "vol %d", &volume) == 1) {
       if (volume < 0) volume = 0;
@@ -296,12 +290,6 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
     }
     if (strcmp(str, "cli.info") == 0 || strcmp(str, "info") == 0) {
       printf(clientId, "##CLI.INFO#\n");
-      strftime(config.tmpBuf, sizeof(config.tmpBuf), "%Y-%m-%dT%H:%M:%S", &network.timeinfo);
-      if (config.store.tzHour < 0) {
-        printf(clientId, "##SYS.DATE#: %s%03d:%02d\n", config.tmpBuf, config.store.tzHour, config.store.tzMin);
-      } else {
-        printf(clientId, "##SYS.DATE#: %s+%02d:%02d\n", config.tmpBuf, config.store.tzHour, config.store.tzMin);
-      }
       printf(clientId, "##CLI.NAMESET#: %d %s\n", config.lastStation(), config.station.name);
       if (player.status() == PLAYING) {
         printf(clientId, "##CLI.META#: %s\n", config.station.title);
@@ -334,62 +322,24 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
       return;
     }
     #endif
-    if (strcmp(str, "sys.tzo") == 0 || strcmp(str, "tzo") == 0) {
-      printf(clientId, "##SYS.TZO#: %d:%d\n> ", config.store.tzHour, config.store.tzMin);
+    int val1, val2;
+    if (sscanf(str, "dspon(%d)", &val1) == 1 || sscanf(str, "cli.dspon(\"%d\")", &val1) == 1 || sscanf(str, "dspon %d", &val1) == 1) {
+      config.setDspOn(val1!=0);
       return;
     }
-    //int16_t tzh, tzm;
-    int tzh, tzm;
-    if (sscanf(str, "tzo(%d:%d)", &tzh, &tzm) == 2 || sscanf(str, "sys.tzo(\"%d:%d\")", &tzh, &tzm) == 2 || sscanf(str, "tzo %d:%d", &tzh, &tzm) == 2) {
-      if (tzh < -12) tzh = -12;
-      if (tzh > 14) tzh = 14;
-      if (tzm < 0) tzm = 0;
-      if (tzm > 59) tzm = 59;
-      config.setTimezone((int8_t)tzh, (int8_t)tzm);
-      if(tzh<0){
-        printf(clientId, "new timezone offset: %03d:%02d\n", config.store.tzHour, config.store.tzMin);
-      }else{
-        printf(clientId, "new timezone offset: %02d:%02d\n", config.store.tzHour, config.store.tzMin);
-      }
-      network.requestTimeSync(true);
-      return;
-    }
-    if (sscanf(str, "tzo(%d)", &tzh) == 1 || sscanf(str, "sys.tzo(\"%d\")", &tzh) == 1 || sscanf(str, "tzo %d", &tzh) == 1) {
-      if (tzh < -12) tzh = -12;
-      if (tzh > 14) tzh = 14;
-      config.setTimezone((int8_t)tzh, 0);
-      if(tzh<0){
-        printf(clientId, "new timezone offset: %03d:%02d\n", config.store.tzHour, config.store.tzMin);
-      }else{
-        printf(clientId, "new timezone offset: %02d:%02d\n", config.store.tzHour, config.store.tzMin);
-      }
-      network.requestTimeSync(true);
-      return;
-    }
-    if (sscanf(str, "dspon(%d)", &tzh) == 1 || sscanf(str, "cli.dspon(\"%d\")", &tzh) == 1 || sscanf(str, "dspon %d", &tzh) == 1) {
-      config.setDspOn(tzh!=0);
-      return;
-    }
-    if (sscanf(str, "dim(%d)", &tzh) == 1 || sscanf(str, "cli.dim(\"%d\")", &tzh) == 1 || sscanf(str, "dim %d", &tzh) == 1) {
-      if (tzh < 0) tzh = 0;
-      if (tzh > 100) tzh = 100;
-      config.store.brightness = (uint8_t)tzh;
-      config.setBrightness(true);
-      return;
-    }
-    if (sscanf(str, "sleep(%d,%d)", &tzh, &tzm) == 2 || sscanf(str, "cli.sleep(\"%d\",\"%d\")", &tzh, &tzm) == 2 || sscanf(str, "sleep %d %d", &tzh, &tzm) == 2) {
-      if(tzh>0 && tzm>0) {
-        printf(clientId, "sleep for %d minutes after %d minutes ...\n> ", tzh, tzm);
-        config.sleepForAfter(tzh, tzm);
+    if (sscanf(str, "sleep(%d,%d)", &val1, &val2) == 2 || sscanf(str, "cli.sleep(\"%d\",\"%d\")", &val1, &val2) == 2 || sscanf(str, "sleep %d %d", &val1, &val2) == 2) {
+      if(val1>0 && val2>0) {
+        printf(clientId, "sleep for %d minutes after %d minutes ...\n> ", val1, val2);
+        config.sleepForAfter(val1, val2);
       }else{
         printf(clientId, "##CMD_ERROR#\tunknown command <%s>\n> ", str);
       }
       return;
     }
-    if (sscanf(str, "sleep(%d)", &tzh) == 1 || sscanf(str, "cli.sleep(\"%d\")", &tzh) == 1 || sscanf(str, "sleep %d", &tzh) == 1) {
-      if(tzh>0) {
-        printf(clientId, "sleep for %d minutes ...\n> ", tzh);
-        config.sleepForAfter(tzh);
+    if (sscanf(str, "sleep(%d)", &val1) == 1 || sscanf(str, "cli.sleep(\"%d\")", &val1) == 1 || sscanf(str, "sleep %d", &val1) == 1) {
+      if(val1>0) {
+        printf(clientId, "sleep for %d minutes ...\n> ", val1);
+        config.sleepForAfter(val1);
       }else{
         printf(clientId, "##CMD_ERROR#\tunknown command <%s>\n> ", str);
       }
@@ -469,7 +419,7 @@ void Telnet::on_input(const char* str, uint8_t clientId) {
     printf(clientId, "...REBOOTING...\n> ");
     memset(cmBuf, 0, sizeof(cmBuf));
     snprintf(cmBuf, sizeof(cmBuf), "%s\t%s", ssidbuf, passbuff);
-    config.saveWifiFromNextion(cmBuf);
+    config.saveWifiLine(cmBuf);
     return;
   }
   if (strcmp(str, "wifi.status") == 0 || strcmp(str, "status") == 0) {

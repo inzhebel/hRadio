@@ -1,7 +1,5 @@
 #include "options.h"
 #include <ESPmDNS.h>
-#include "time.h"
-#include "rtcsupport.h"
 #include "network.h"
 #include "display.h"
 #include "config.h"
@@ -28,7 +26,6 @@ void MyNetwork::WiFiReconnected(WiFiEvent_t event, WiFiEventInfo_t info){
   display.putRequest(NEWMODE, PLAYER);
   if(config.getMode()==PM_SDCARD) {
     network.status=CONNECTED;
-    display.putRequest(NEWIP, 0);
   }else{
     display.putRequest(NEWMODE, PLAYER);
     if (network.lostPlaying) player.sendCommand({PR_PLAY, config.lastStation()});
@@ -43,8 +40,7 @@ void MyNetwork::WiFiLostConnection(WiFiEvent_t event, WiFiEventInfo_t info){
     Serial.printf("Lost connection, reconnecting to %s...\n", config.ssids[config.store.lastSSID-1].ssid);
     if(config.getMode()==PM_SDCARD) {
       network.status=SDREADY;
-      display.putRequest(NEWIP, 0);
-    }else{
+      }else{
       network.lostPlaying = player.isRunning();
       if (network.lostPlaying) { player.lockOutput = true; player.sendCommand({PR_STOP, 0}); }
       display.putRequest(NEWMODE, LOST);
@@ -103,7 +99,6 @@ void searchWiFi(void * pvParameters){
     netserver.begin(true);
     telnet.begin(true);
     network.setWifiParams();
-    display.putRequest(NEWIP, 0);
     #ifdef MQTT_ROOT_TOPIC
       mqttInit();
     #endif
@@ -140,13 +135,6 @@ void MyNetwork::begin() {
   Serial.println("##[BOOT]#\tdone");
   if(REAL_LEDBUILTIN!=255) digitalWrite(REAL_LEDBUILTIN, LOW);
   
-#if RTCSUPPORTED
-  if(config.isRTCFound()){
-    rtc.getTime(&network.timeinfo);
-    mktime(&network.timeinfo);
-    display.putRequest(CLOCK);
-  }
-#endif
   if (network_on_connect) network_on_connect();
   pm.on_connect();
 }
@@ -155,21 +143,8 @@ void MyNetwork::setWifiParams(){
   WiFi.setSleep(false);
   WiFi.onEvent(WiFiReconnected, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
   WiFi.onEvent(WiFiLostConnection, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
-  //config.setTimeConf(); //??
   if(strlen(config.store.mdnsname)>0)
     MDNS.begin(config.store.mdnsname);
-}
-
-void MyNetwork::requestTimeSync(bool withTelnetOutput, uint8_t clientId) {
-  if (withTelnetOutput) {
-    char timeStringBuff[50];
-    strftime(timeStringBuff, sizeof(timeStringBuff), "%Y-%m-%dT%H:%M:%S", &timeinfo);
-    if (config.store.tzHour < 0) {
-      telnet.printf(clientId, "##SYS.DATE#: %s%03d:%02d\n> ", timeStringBuff, config.store.tzHour, config.store.tzMin);
-    } else {
-      telnet.printf(clientId, "##SYS.DATE#: %s+%02d:%02d\n> ", timeStringBuff, config.store.tzHour, config.store.tzMin);
-    }
-  }
 }
 
 void rebootTime() {
@@ -190,6 +165,3 @@ void MyNetwork::raiseSoftAP() {
     timekeeper.waitAndDo(config.store.softapdelay*60, rebootTime);
 }
 
-void MyNetwork::requestWeatherSync(){
-  display.putRequest(NEWWEATHER);
-}

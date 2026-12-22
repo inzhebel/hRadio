@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>yoRadio</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#eef0ec;--card:#fff;--ink:#1c211b;--dim:#5d665b;--line:#d3d8cf;--acc:#3f6212;--on:#fff;--lcd:#b9d13c;--lcdink:#1f2a06;--bad:#a32018}
+@media(prefers-color-scheme:dark){:root{--bg:#141713;--card:#1e221c;--ink:#e8ece4;--dim:#9ba597;--line:#353b32;--acc:#b9d13c;--on:#1a2104;--bad:#ff9a8f}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:580px;margin:0 auto;padding:16px 16px 40px}
+nav{display:flex;gap:20px;margin-bottom:16px}
+nav button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:6px 0;color:var(--dim)}
+nav button[aria-current=page]{color:var(--ink);border-color:var(--acc);font-weight:600}
+button,input{font:inherit;color:inherit}
+button,.btn{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;min-height:42px}
+button:hover,.btn:hover{border-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.main{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}
+button.bad{color:var(--bad)}
+.lcd{background:var(--lcd);color:var(--lcdink);border-radius:8px;border:6px solid #23271f;padding:12px 14px;font-family:ui-monospace,Consolas,monospace}
+.lcd div{overflow-wrap:anywhere;min-height:1.45em}
+#name{font-size:20px;font-weight:700}
+.info{color:var(--dim);font-size:14px;margin:8px 0 14px;min-height:1.4em}
+.keys{display:grid;grid-template-columns:1fr 2fr 1fr;gap:8px}
+.vol{display:flex;align-items:center;gap:12px;margin:14px 0 18px}
+.vol output{min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{flex:1;width:100%;min-width:0;accent-color:var(--acc);height:32px}
+ol{list-style:none;margin:0;padding:0}
+#list button{display:flex;gap:12px;width:100%;text-align:left;border-radius:0;border-width:0 0 1px;background:none;padding:11px 8px}
+#list button span:first-child{color:var(--dim);min-width:1.8em;text-align:right;font-variant-numeric:tabular-nums}
+#list button span:last-child{overflow-wrap:anywhere}
+#list button[aria-current=true]{background:var(--card);font-weight:600;box-shadow:inset 3px 0 var(--acc)}
+input[type=text],input[type=password],input[type=number]{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-width:0;min-height:42px}
+.row{display:grid;gap:6px;padding:12px 0;border-bottom:1px solid var(--line)}
+.row div{display:flex;gap:6px}
+.row div button{padding:6px 12px}
+.row div button.bad{margin-left:auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+h2{font-size:18px;margin:28px 0 6px}
+section>h2:first-child{margin-top:0}
+.set{display:grid;grid-template-columns:1fr minmax(110px,46%);gap:10px;align-items:center;padding:8px 0}
+.set small,p{color:var(--dim);font-size:14px;margin:0}
+.set small{display:block}
+.set input[type=checkbox]{width:22px;height:22px;justify-self:end;accent-color:var(--acc)}
+#msg{position:sticky;top:0;z-index:1;background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 14px;margin-bottom:12px}
+progress{width:100%;accent-color:var(--acc)}
+</style>
+</head>
+<body>
+<main>
+<div id="msg" role="status" hidden></div>
+<nav id="nav" hidden>
+  <button data-tab="radio">Radio</button>
+  <button data-tab="stations">Edycja stacji</button>
+  <button data-tab="settings">Ustawienia</button>
+</nav>
+
+<section id="radio" hidden>
+  <div class="lcd"><div id="name"></div><div id="title"></div></div>
+  <div class="info" id="info"></div>
+  <div class="keys">
+    <button data-cmd="prev">Poprzednia</button>
+    <button data-cmd="toggle" class="main" id="play">Graj</button>
+    <button data-cmd="next">Następna</button>
+  </div>
+  <div class="vol"><label for="volume">Głośność</label><input type="range" id="volume" min="0" max="254"><output id="volout"></output></div>
+  <button id="source" hidden></button>
+  <ol id="list"></ol>
+  <p id="empty" hidden>Lista stacji jest pusta. Dodaj stacje w zakładce „Edycja stacji”.</p>
+</section>
+
+<section id="stations" hidden>
+  <p>Zmiany trafią do radia dopiero po zapisaniu.</p>
+  <ol id="rows"></ol>
+  <div class="bar">
+    <button id="add">Dodaj stację</button>
+    <button id="saveList" class="main">Zapisz listę</button>
+  </div>
+  <div class="bar">
+    <label class="btn" tabindex="0" id="importLabel">Wczytaj z pliku<input type="file" id="import" accept=".csv,.txt" hidden></label>
+    <a class="btn" href="/data/playlist.csv" download="playlist.csv" style="color:inherit;text-decoration:none">Pobierz kopię</a>
+  </div>
+</section>
+
+<section id="settings" hidden>
+  <h2>Sieci Wi-Fi</h2>
+  <p>Radio łączy się z pierwszą dostępną. Zapisanie uruchamia je ponownie.</p>
+  <div id="nets"></div>
+  <div class="bar"><button id="addNet">Dodaj sieć</button><button id="saveNets" class="main">Zapisz sieci</button></div>
+  <div id="online">
+    <h2>Dźwięk</h2>
+    <div class="set"><label for="bass">Tony niskie</label><input type="range" id="bass" min="-16" max="16"></div>
+    <div class="set"><label for="middle">Tony średnie</label><input type="range" id="middle" min="-16" max="16"></div>
+    <div class="set"><label for="trebble">Tony wysokie</label><input type="range" id="trebble" min="-16" max="16"></div>
+    <div class="set"><label for="balance">Balans</label><input type="range" id="balance" min="-16" max="16"></div>
+    <h2>Radio</h2>
+    <div class="set"><label for="smartstart">Graj od razu po włączeniu<small>jeśli grało przed wyłączeniem</small></label><input type="checkbox" id="smartstart"></div>
+    <div class="set"><label for="volsteps">Krok głośności<small>na jeden ząbek gałki, w skali 0–254</small></label><input type="number" id="volsteps" min="1" max="50"></div>
+    <div class="set"><label for="encacc">Przyspieszenie gałki<small>0 wyłącza</small></label><input type="number" id="encacc" min="0" max="700"></div>
+    <div class="set"><label for="mdns">Nazwa w sieci<small>adres nazwa.local, działa po restarcie</small></label><input type="text" id="mdns" maxlength="23" autocapitalize="off"></div>
+    <h2>Firmware</h2>
+    <p id="ver"></p>
+    <div class="bar"><label class="btn" tabindex="0" id="fwLabel">Wgraj plik .bin<input type="file" id="fw" accept=".bin" hidden></label><button id="reboot">Uruchom ponownie</button><button id="reset" class="bad">Ustawienia fabryczne</button></div>
+    <progress id="fwbar" max="100" value="0" hidden></progress>
+  </div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let ws,current=0,stations=[],editing=false,nets=[],dragVol=0,saveTimer,bye=false,sys=null,src='',rssi='',rate='',tries=0;
+const send=(c,v=1)=>ws&&ws.readyState===1&&ws.send(c+'='+v);
+let msgTimer;
+function msg(t,keep){clearTimeout(msgTimer);$('msg').textContent=t;$('msg').hidden=!t;if(t&&!keep)msgTimer=setTimeout(()=>$('msg').hidden=true,4000)}
+function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+
+function tab(t){
+  for(const s of['radio','stations','settings'])$(s).hidden=s!==t;
+  document.querySelectorAll('nav button').forEach(b=>b.dataset.tab===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  if(t==='stations'&&!editing)drawRows();
+  if(t==='settings')loadNets();
+}
+function connect(){
+  ws=new WebSocket('ws://'+location.host+'/ws');
+  ws.onopen=()=>{tries=0;msg('');send('getindex')};
+  ws.onclose=()=>{if(bye)return;if(++tries>1)msg('Brak połączenia z radiem. Próbuję ponownie…',true);setTimeout(connect,2000)};
+  ws.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}apply(d)};
+}
+function apply(d){
+  if(d.sys)system(d.sys);
+  if('name'in d)$('name').textContent=d.name;
+  if('title'in d)$('title').textContent=d.title;
+  if('current'in d){current=d.current;mark()}
+  if('volume'in d&&Date.now()-dragVol>1000){$('volume').value=d.volume;volText()}
+  if('playing'in d){$('play').textContent=d.playing?'Zatrzymaj':'Graj'}
+  if('bitrate'in d)rate=d.bitrate?`${d.fmt} ${d.bitrate} kb/s`.trim():'';
+  if('rssi'in d)rssi=`Wi-Fi ${d.rssi} dBm`;
+  if('bitrate'in d||'rssi'in d)$('info').textContent=[rate,rssi].filter(Boolean).join(' · ');
+  for(const k of['bass','middle','trebble','balance'])if(k in d&&document.activeElement!==$(k))$(k).value=d[k];
+  if('source'in d){$('source').hidden=!d.sd;$('source').textContent=d.source==='sd'?'Przełącz na radio internetowe':'Przełącz na kartę SD';if(d.source!==src){src=d.source;loadList()}}
+  if(d.playlist){clearTimeout(saveTimer);editing=false;loadList().then(drawRows);msg('Lista stacji zapisana.')}
+}
+function system(s){
+  const first=!sys;sys=s;
+  $('nav').hidden=!!s.ap;$('online').hidden=!!s.ap;
+  $('ver').textContent=`Wersja ${s.ver}, adres ${s.ip}`;
+  $('smartstart').checked=s.smartstart;
+  for(const k of['volsteps','encacc','mdns'])if(document.activeElement!==$(k))$(k).value=s[k];
+  if(first)tab(s.ap?'settings':'radio');
+}
+function volText(){$('volout').textContent=Math.round($('volume').value*100/254)+'%'}
+
+/* lista stacji */
+async function loadList(){
+  try{
+    const t=await(await fetch('/data/playlist.csv',{cache:'no-store'})).text();
+    stations=t.split('\n').map(l=>l.replace('\r','').split('\t')).filter(l=>l.length>=3&&l[0]&&l[1]).map(l=>({name:l[0],url:l[1],ovol:l[2]}));
+  }catch(e){msg('Nie udało się pobrać listy stacji.');return}
+  $('list').replaceChildren(...stations.map((s,i)=>{
+    const b=el('button',{},el('span',{textContent:i+1}),el('span',{textContent:s.name}));
+    b.onclick=()=>send('play',i+1);
+    return el('li',{},b)}));
+  $('empty').hidden=stations.length>0;
+  mark();
+  if(!editing&&!$('stations').hidden)drawRows();
+}
+function mark(){document.querySelectorAll('#list button').forEach((b,i)=>b.setAttribute('aria-current',i+1===current))}
+
+/* edycja */
+function row(s){
+  const li=el('li',{className:'row'});
+  const n=el('input',{type:'text',value:s.name,maxLength:80,placeholder:'Nazwa'}),u=el('input',{type:'text',value:s.url,maxLength:160,placeholder:'Adres strumienia (http…)',inputMode:'url'});
+  n.setAttribute('aria-label','Nazwa');u.setAttribute('aria-label','Adres strumienia');
+  li.ovol=s.ovol||'0';li.oninput=()=>editing=true;
+  const b=(t,f,c='')=>{const x=el('button',{textContent:t,className:c});x.onclick=()=>{editing=true;f()};return x};
+  li.append(n,u,el('div',{},
+    b('Wyżej',()=>li.previousElementSibling&&li.previousElementSibling.before(li)),
+    b('Niżej',()=>li.nextElementSibling&&li.nextElementSibling.after(li)),
+    b('Usuń',()=>li.remove(),'bad')));
+  return li;
+}
+function drawRows(){$('rows').replaceChildren(...stations.map(row))}
+function upload(field,name,text){
+  const f=new FormData();f.append(field,new File([text],name,{type:'text/plain'}));
+  return fetch('/upload',{method:'POST',body:f}).then(r=>{if(!r.ok)throw 0});
+}
+async function sendList(text){
+  msg('Zapisuję listę…',true);send('submitplaylist');
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>msg('Radio nie potwierdziło zapisu. Sprawdź format pliku i spróbuj ponownie.',true),12000);
+  try{await upload('plfile','tempplaylist.csv',text)}catch(e){clearTimeout(saveTimer);msg('Nie udało się wysłać listy.')}
+}
+$('add').onclick=()=>{editing=true;const r=row({name:'',url:''});$('rows').append(r);r.querySelector('input').focus()};
+$('saveList').onclick=()=>{
+  const clean=v=>v.replace(/[\t\r\n]+/g,' ').trim(),out=[];
+  for(const li of $('rows').children){
+    const[n,u]=[...li.querySelectorAll('input')].map(i=>clean(i.value));
+    if(!n&&!u)continue;
+    if(!n||!u){msg('Każda stacja musi mieć nazwę i adres.');li.querySelector('input').focus();return}
+    out.push(`${n}\t${u}\t${li.ovol}`);
+  }
+  if(!out.length){msg('Lista jest pusta. Dodaj co najmniej jedną stację.');return}
+  sendList(out.join('\n')+'\n');
+};
+$('import').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const t=await f.text();e.target.value='';
+  if(confirm('Zastąpić całą listę stacji zawartością pliku '+f.name+'?'))sendList(t.replace(/^\uFEFF/,''));
+};
+
+/* Wi-Fi */
+async function loadNets(){
+  try{const t=await(await fetch('/data/wifi.csv',{cache:'no-store'})).text();
+    nets=t.split('\n').map(l=>l.replace('\r','').split('\t')).filter(l=>l.length===2&&l[0]).map(l=>({ssid:l[0],pass:l[1]}))}catch(e){nets=[]}
+  $('nets').replaceChildren(...(nets.length?nets:[{ssid:'',pass:''}]).map(netRow));
+}
+function netRow(n){
+  const r=el('div',{className:'row'}),s=el('input',{type:'text',value:n.ssid,maxLength:29,placeholder:'Nazwa sieci',autocapitalize:'off'}),p=el('input',{type:'password',maxLength:39,placeholder:n.ssid?'Hasło bez zmian':'Hasło',autocomplete:'new-password'});
+  s.setAttribute('aria-label','Nazwa sieci');p.setAttribute('aria-label','Hasło');
+  r.old=n;const d=el('button',{textContent:'Usuń',className:'bad'});d.onclick=()=>r.remove();
+  r.append(s,p,el('div',{},d));return r;
+}
+$('addNet').onclick=()=>{if($('nets').children.length>=5){msg('Radio pamięta najwyżej 5 sieci.');return}const r=netRow({ssid:'',pass:''});$('nets').append(r);r.querySelector('input').focus()};
+$('saveNets').onclick=async()=>{
+  const out=[];
+  for(const r of $('nets').children){
+    const[s,p]=r.querySelectorAll('input');if(!s.value.trim())continue;
+    out.push(s.value.trim()+'\t'+(p.value||(s.value.trim()===r.old.ssid?r.old.pass:'')));
+  }
+  if(!out.length){msg('Podaj nazwę co najmniej jednej sieci.');return}
+  try{await upload('wifile','tempwifi.csv',out.join('\n')+'\n');restart('Sieci zapisane. Radio uruchamia się ponownie.')}catch(e){msg('Nie udało się zapisać sieci.')}
+};
+
+/* ustawienia */
+function restart(t){
+  if(sys&&sys.ap){bye=true;msg(t+' Połącz się z siecią domową; adres radia zobaczysz w routerze lub pod http://'+sys.mdns+'.local',true);return}
+  msg(t,true);bye=true;setTimeout(()=>location.reload(),12000);
+}
+$('mdns').onchange=e=>{const v=e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,'').replace(/^-+|-+$/g,'');e.target.value=v;if(v){send('mdnsname',v);msg('Nazwa zapisana. Zadziała po restarcie.')}};
+$('smartstart').onchange=e=>send('smartstart',e.target.checked?1:0);
+for(const k of['volsteps','encacc'])$(k).onchange=e=>{const i=e.target;i.value=Math.min(i.max,Math.max(i.min,parseInt(i.value)||0));send(k,i.value)};
+for(const k of['bass','middle','trebble','balance'])$(k).onchange=e=>send(k,e.target.value);
+let volWait;
+$('volume').oninput=e=>{dragVol=Date.now();volText();if(!volWait)volWait=setTimeout(()=>{volWait=0;send('volume',$('volume').value)},120)};
+$('source').onclick=()=>send('newmode',src==='sd'?0:1);
+$('reboot').onclick=()=>{send('reboot');restart('Radio uruchamia się ponownie.')};
+$('reset').onclick=()=>{if(confirm('Przywrócić ustawienia fabryczne? Lista stacji i sieci Wi-Fi zostaną.')){send('reset');restart('Ustawienia przywrócone. Radio uruchamia się ponownie.')}};
+$('fw').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;e.target.value='';
+  if(!confirm('Wgrać firmware z pliku '+f.name+'?'))return;
+  const x=new XMLHttpRequest(),d=new FormData();d.append('update',f);
+  $('fwbar').hidden=false;msg('Wgrywam firmware. Nie wyłączaj radia.',true);
+  x.upload.onprogress=p=>$('fwbar').value=p.loaded*100/p.total;
+  x.onload=()=>{$('fwbar').hidden=true;x.responseText==='OK'?restart('Firmware wgrany. Radio uruchamia się ponownie.'):msg(x.responseText||'Błąd aktualizacji.',true)};
+  x.onerror=()=>{$('fwbar').hidden=true;msg('Przerwano wgrywanie. Firmware się nie zmienił.',true)};
+  x.open('POST','/update');x.send(d);
+};
+for(const l of['importLabel','fwLabel'])$(l).onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$(l).querySelector('input').click()}};
+document.querySelectorAll('[data-cmd]').forEach(b=>b.onclick=()=>send(b.dataset.cmd));
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+connect();
+</script>
+</body>
+</html>

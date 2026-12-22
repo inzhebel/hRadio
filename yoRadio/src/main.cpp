@@ -11,9 +11,6 @@
 //#include "core/mqtt.h"
 #include "core/optionschecker.h"
 #include "core/timekeeper.h"
-#ifdef USE_NEXTION
-#include "displays/nextion.h"
-#endif
 
 #if USE_OTA
 #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 0, 0)
@@ -24,7 +21,7 @@
 #include <ArduinoOTA.h>
 #endif
 
-#if DSP_HSPI || TS_HSPI || VS_HSPI
+#if VS_HSPI
 SPIClass  SPI2(HSPI);
 #endif
 
