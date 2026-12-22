@@ -6,6 +6,7 @@
      obrót               - wybór stacji
      wciśnięcie + obrót  - głośność
      kliknięcie          - start/stop, a podczas wybierania: zatwierdzenie stacji
+     przytrzymanie       - menu (adres IP, ustawienia); w menu: wyjście
      dwuklik             - przełączenie radio/karta SD (tylko gdy skonfigurowano SDC_CS) */
 void initControls();
 void loopControls();

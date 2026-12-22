@@ -5,6 +5,7 @@
 #include "player.h"
 #include "display.h"
 #include "network.h"
+#include "menu.h"
 #include "../pluginsManager/pluginsManager.h"
 #include "../OneButton/OneButton.h"
 #include "../yoEncoder/yoEncoder.h"
@@ -26,7 +27,29 @@ static bool     volumeGesture = false;   // gałkę obrócono, gdy była wciśni
 
 static void IRAM_ATTR readEncoderISR() { encoder.readEncoder_ISR(); }
 
+static bool     inMenu = false;
+static uint32_t menuTime = 0;            // ostatnia czynność w menu
+
 static bool canPlay() { return network.status == CONNECTED || network.status == SDREADY; }
+
+static void showMenu() {
+  menuTime = millis();
+  display.putRequest(NEWMODE, MENU);
+}
+
+static void closeMenu() {
+  inMenu = false;
+  display.putRequest(NEWMODE, PLAYER);
+}
+
+static void onHold() {
+  if(inMenu) { closeMenu(); return; }
+  if(!canPlay() || display.mode() == LOST) return;
+  selecting = false;
+  inMenu = true;
+  menuOpen();
+  showMenu();
+}
 
 static void playSelected() {
   selecting = false;
@@ -50,6 +73,8 @@ static void stepStation(bool forward) {
 
 static void stepVolume(int delta) {
   selecting = false;
+  inMenu = false;
+  delta = constrain(delta, -4, 4);       // szybki obrót przyspiesza, ale bez dużych skoków
   const int volume = constrain((int)config.store.volume + delta * config.store.volsteps, 0, 254);
   if(display.mode() != VOL) display.putRequest(NEWMODE, VOL);
   player.setVol((uint8_t)volume);
@@ -59,6 +84,7 @@ static void onClick() {
   controlEvt_e id = EVT_ENCBTNB;
   pm.on_btn_click(id);
   if(id != EVT_ENCBTNB) return;
+  if(inMenu) { if(menuClick()) showMenu(); else closeMenu(); return; }
   if(selecting) { playSelected(); return; }
   if(canPlay() && display.mode() != LOST) player.toggle();
 #ifdef USE_SD
@@ -67,7 +93,7 @@ static void onClick() {
 }
 
 #ifdef USE_SD
-static void onDoubleClick() { selecting = false; config.changeMode(); }
+static void onDoubleClick() { if(inMenu) { onClick(); return; } selecting = false; config.changeMode(); }
 #endif
 
 void initControls() {
@@ -76,6 +102,7 @@ void initControls() {
   encoder.setBoundaries(0, 254, true);
   encoder.setAcceleration(config.store.encacc);
   button.attachClick(onClick);
+  button.attachLongPressStart(onHold);
 #ifdef USE_SD
   button.attachDoubleClick(onDoubleClick);
 #endif
@@ -90,9 +117,10 @@ void loopControls() {
   const int8_t delta = encoder.encoderChanged();
   const bool pressed = digitalRead(ENC_BTNB) == LOW;
 
-  if(!canPlay() || display.mode() == LOST) selecting = false;
+  if(!canPlay() || display.mode() == LOST) selecting = inMenu = false;
   else if(delta != 0) {
     if(pressed) { volumeGesture = true; stepVolume(delta); }
+    else if(inMenu) { menuTurn(delta > 0); showMenu(); }
     else stepStation(delta > 0);
   }
 
@@ -103,6 +131,8 @@ void loopControls() {
   } else {
     button.tick();
   }
+
+  if(inMenu && millis() - menuTime >= MENU_TIMEOUT) closeMenu();
 
 #if STATION_SELECT_DELAY > 0
   if(selecting && !pressed && millis() - lastStep >= STATION_SELECT_DELAY) playSelected();

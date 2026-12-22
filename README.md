@@ -20,7 +20,11 @@ Bez zmian zostały: dźwięk przez I2S lub VS1053, karta SD, MQTT, Home Assistan
 | Obrót | Wybór stacji. Wskazana stacja włącza się 2 s po ostatnim obrocie |
 | Kliknięcie | Start/stop, a podczas wybierania: włączenie wskazanej stacji od razu |
 | Wciśnięcie i obrót | Głośność |
+| Przytrzymanie | Menu: adres IP, nazwa w sieci, Wi-Fi, krok głośności, tony niskie i wysokie, granie po starcie, restart |
 | Dwuklik | Radio/karta SD (tylko z ustawionym `SDC_CS`) |
+
+W menu obrót zmienia pozycję, a kliknięcie ją wybiera. Wartość w nawiasach `< 2 >` zmieniasz obrotem
+i zatwierdzasz kliknięciem. Przytrzymanie albo 20 s bezczynności zamyka menu.
 
 `#define STATION_SELECT_DELAY 0` wyłącza automatyczny wybór: stację zatwierdza wtedy tylko kliknięcie.
 

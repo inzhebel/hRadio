@@ -9,6 +9,7 @@
 #include "timekeeper.h"
 #include "lcdtext.h"
 #include "texts.h"
+#include "menu.h"
 #include "../pluginsManager/pluginsManager.h"
 #include "../LiquidCrystalI2C/LiquidCrystalI2CEx.h"
 
@@ -136,11 +137,19 @@ void Display::_drawStation() {
   _set(1, config.stationByNum(item));
 }
 
+void Display::_drawMenu() {
+  char title[32], value[64];
+  menuText(title, sizeof(title), value, sizeof(value));
+  _set(0, title);
+  _set(1, value);
+}
+
 void Display::_draw() {
   switch(_mode){
     case PLAYER:   _set(0, config.station.name); _set(1, config.station.title); break;
     case VOL:      _drawVolume(); break;
     case STATIONS: _drawStation(); break;
+    case MENU:     _drawMenu(); break;
     case LOST:     _set(0, LANG::const_Lost);   _set(1, LANG::const_LostSub); break;
     case UPDATING: _set(0, LANG::const_Update); _set(1, LANG::const_UpdateSub); break;
     case SLEEPING: _set(0, LANG::const_Sleep);  _set(1, ""); break;

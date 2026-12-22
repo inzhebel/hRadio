@@ -41,6 +41,7 @@ class Display {
     void _draw();
     void _drawVolume();
     void _drawStation();
+    void _drawMenu();
     void _createDspTask();
 };
 

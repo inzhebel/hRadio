@@ -320,7 +320,7 @@ void Config::setDefaults() {
   store._reserved = 0;
   store.lastSdStation = 0;
   store.sdsnuffle = false;
-  store.volsteps = 5;
+  store.volsteps = 2;
   store.encacc = 200;
   store.play_mode = 0;
   store.irtlp = 35;
