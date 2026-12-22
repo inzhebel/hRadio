@@ -1,6 +1,7 @@
 #ifndef network_h
 #define network_h
 #include <WiFi.h>
+#include "wifiscan.h"
 
 enum n_Status_e { CONNECTED, SOFT_AP, FAILED };
 
@@ -16,7 +17,19 @@ class MyNetwork {
     void setWifiParams();
     void resumeAfterRestart();            // po restarcie i połączeniu graj dalej
     bool takeResume();
+    // zlecenia ze strony WWW; wykonuje je loop(), żeby WiFi obsługiwało jedno zadanie
+    void requestScan()               { scanReady = false; _scanWanted = true; }
+    void requestConnect(const char *ssid, const char *password);
+    void requestMoveUp(uint8_t index) { _moveUp = index; }
+    void requestRemove(uint8_t index) { _remove = index; }
+    volatile bool scanReady = false;
+    volatile uint8_t scanCount = 0;
+    found_t scanFound[MAX_FOUND];
   private:
+    volatile bool _scanWanted = false, _scanning = false, _connectWanted = false;
+    volatile int8_t _moveUp = -1, _remove = -1;
+    char _newSsid[33], _newPassword[64];
+    void _webRequests();
     uint8_t _failed = 0;                  // sieci widoczne przy starcie, z którymi się nie udało (bity)
     volatile uint32_t _lostAt = 0;
     bool _connectBest();

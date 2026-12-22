@@ -74,9 +74,10 @@ oryginał każe przeglądarce pamiętać stare pliki przez rok.
 
 Radio bez połączenia pokazuje menu Wi-Fi. W działającym radiu to samo menu otwiera kliknięcie pozycji „Sieć WiFi”.
 
-- **Użyj telefonu:** połącz telefon z siecią `hRadio` (hasło `12345987`) i otwórz http://192.168.4.1/.
-- **Wpisz ręcznie:** wybierz sieć i wpisz hasło gałką. Obrót wybiera znak, kliknięcie go dodaje, przytrzymanie zmienia
-  zestaw (a, A, 1, #). W lewo od pierwszego znaku są: GOTOWE, usuń znak, anuluj.
+- **Użyj telefonu:** połącz telefon z siecią `hRadio` (hasło `12345987`). Strona radia powinna otworzyć się sama; jeśli nie,
+  otwórz http://192.168.4.1/. Wybierz sieć z listy i wpisz hasło. Radio od razu sprawdza, czy jest dobre.
+- **Wpisz ręcznie:** wybierz sieć i wpisz hasło gałką. Obrót szuka znaku, kliknięcie go wpisuje, przytrzymanie kasuje ostatni.
+  Wszystkie znaki są na jednej liście, a „GOTOWE” i „usuń znak” są między grupami i w lewo od „a”.
 - **Zapisane sieci:** połącz z wybraną albo ją usuń.
 
 Kolejność na liście to pierwszeństwo: radio wybiera pierwszą zapisaną sieć o sygnale co najmniej -75 dBm, a gdy takiej nie ma,

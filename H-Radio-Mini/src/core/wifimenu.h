@@ -7,6 +7,11 @@
 void wifiMenuOpen();
 bool wifiMenuActive();
 bool wifiMenuIdle();                 // radio bez sieci i nikt od 30 s niczego nie wybiera
+bool wifiMenuScanning();
+enum wifiState_e { WIFI_IDLE, WIFI_CONNECTING, WIFI_DONE, WIFI_FAILED };
+wifiState_e wifiMenuState();
+void wifiMenuPending();           // zlecenie ze strony przyjęte: stary wynik nieaktualny
+void wifiMenuConnect(const char *name, const char *password);   // próba połączenia zlecona ze strony WWW
 void wifiMenuTurn(int delta);
 void wifiMenuClick();
 void wifiMenuHold();

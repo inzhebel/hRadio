@@ -5,6 +5,7 @@
 #include "network.h"
 #include "player.h"
 #include "menu.h"
+#include "wifiscan.h"
 
 enum menuItem_e : uint8_t { MI_IP, MI_NAME, MI_WIFI, MI_VOLSTEP, MI_BASS, MI_TREBLE, MI_AUTOPLAY, MI_REBOOT, MI_EXIT, MI_COUNT };
 
@@ -53,7 +54,7 @@ void menuText(char *title, size_t titleSize, char *value, size_t valueSize) {
     case MI_IP:       strlcpy(value, online ? WiFi.localIP().toString().c_str() : "brak WiFi", valueSize); return;
     case MI_NAME:     snprintf(value, valueSize, "%s.local", config.store.mdnsname); return;
     case MI_WIFI:
-      if(online) snprintf(value, valueSize, "%s %d dBm", WiFi.SSID().c_str(), (int)WiFi.RSSI());
+      if(online) snprintf(value, valueSize, "%s, zasięg %s", WiFi.SSID().c_str(), signalName(WiFi.RSSI()));
       else strlcpy(value, "brak WiFi", valueSize);
       return;
     case MI_AUTOPLAY: strlcpy(value, config.store.smartstart != 2 ? "tak" : "nie", valueSize); return;

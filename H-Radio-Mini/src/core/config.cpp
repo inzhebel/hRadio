@@ -505,6 +505,13 @@ void Config::removeNetwork(uint8_t index) {
   _writeNetworks();
 }
 
+void Config::swapNetworks(uint8_t a, uint8_t b) {
+  const neworkItem item = ssids[a];
+  ssids[a] = ssids[b];
+  ssids[b] = item;
+  _writeNetworks();
+}
+
 void Config::_writeNetworks() {
   File file = SPIFFS.open(SSIDS_PATH, "w");
   if (!file) return;

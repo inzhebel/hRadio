@@ -10,6 +10,7 @@
 #include "network.h"
 #include "commandhandler.h"
 #include "timekeeper.h"
+#include "wifimenu.h"
 #include "lcdtext.h"
 #include "webpage.h"      // strona WWW wygenerowana z H-Radio-Mini/web/index.html
 
@@ -100,6 +101,22 @@ void NetServer::_playlistSaved() {
   resumePlay = false;
 }
 
+void NetServer::_systemJson(char *out, size_t size) {
+  char name[MDNS_LENGTH*2];
+  jsonText(config.store.mdnsname, name, sizeof(name));
+  snprintf(out, size, "{\"sys\":{\"ver\":\"%s\",\"ap\":%d,\"ip\":\"%s\",\"smartstart\":%d,\"volsteps\":%d,\"encacc\":%d,\"mdns\":\"%s\",\"apssid\":\"%s\"}}",
+       YOVERSION, network.status==SOFT_AP, WiFi.localIP().toString().c_str(), config.store.smartstart!=2, config.store.volsteps, config.store.encacc, name, AP_SSID);
+}
+
+/* To samo co przez WebSocket, dla okienek logowania w telefonach, które WebSocketów nie obsługują. */
+void NetServer::sendSystem(AsyncWebServerRequest *request) {
+  char out[400];
+  _systemJson(out, sizeof(out));
+  AsyncWebServerResponse *response = request->beginResponse(200, "application/json", out);
+  response->addHeader("Cache-Control", "no-store");
+  request->send(response);
+}
+
 void NetServer::processQueue(){
   if(nsQueue==NULL) return;
   nsRequestParams_t request;
@@ -115,6 +132,7 @@ void NetServer::processQueue(){
       break;
     case GETINDEX:
       requestOnChange(GETSYSTEM, clientId);
+      requestOnChange(GETNETS, clientId);
       requestOnChange(STATION, clientId);
       requestOnChange(TITLE, clientId);
       requestOnChange(VOLUME, clientId);
@@ -123,10 +141,17 @@ void NetServer::processQueue(){
       requestOnChange(EQUALIZER, clientId);
       return;
     case GETSYSTEM:
-      jsonText(config.store.mdnsname, text, sizeof(text));
-      snprintf(wsBuf, sizeof(wsBuf), "{\"sys\":{\"ver\":\"%s\",\"ap\":%d,\"ip\":\"%s\",\"smartstart\":%d,\"volsteps\":%d,\"encacc\":%d,\"mdns\":\"%s\",\"apssid\":\"%s\"}}",
-               YOVERSION, network.status==SOFT_AP, WiFi.localIP().toString().c_str(), config.store.smartstart!=2, config.store.volsteps, config.store.encacc, text, AP_SSID);
+      _systemJson(wsBuf, sizeof(wsBuf));
       break;
+    case GETNETS: {
+      size_t n = snprintf(wsBuf, sizeof(wsBuf), "{\"nets\":[");
+      for(uint8_t i=0; i<config.ssidsCount; i++){
+        jsonText(config.ssids[i].ssid, text, sizeof(text));
+        n += snprintf(wsBuf + n, sizeof(wsBuf) - n, "%s\"%s\"", i ? "," : "", text);
+      }
+      snprintf(wsBuf + n, sizeof(wsBuf) - n, "]}");
+      break;
+    }
     case GETABOUT:
       snprintf(wsBuf, sizeof(wsBuf), "{\"about\":{\"chip\":\"%s\",\"rev\":%d,\"cores\":%d,\"mhz\":%d,\"flash\":%u,\"psram\":%u,\"heap\":%u,\"block\":%u,\"fs\":%u,\"fsused\":%u,\"core\":\"%d.%d.%d\",\"up\":%u,"
                "\"lcd\":\"0x%02X, SDA %d, SCL %d\",\"audio\":\"%s\",\"knob\":\"CLK %d, DT %d, SW %d\"}}",
@@ -197,6 +222,8 @@ void NetServer::onWsMessage(void *arg, uint8_t *data, size_t len, uint8_t client
   // tylko ze strony WWW, żeby nie dało się skasować radia samym otwarciem adresu
   if (strcmp(_wscmd, "forgetwifi") == 0)   { config.forgetWifi(); return; }
   if (strcmp(_wscmd, "factoryreset") == 0) { config.factoryReset(); return; }
+  if (strcmp(_wscmd, "netup") == 0)  { network.requestMoveUp(atoi(_wsval)); return; }
+  if (strcmp(_wscmd, "netdel") == 0) { network.requestRemove(atoi(_wsval)); return; }
   cmd.exec(_wscmd, _wsval, clientId);
 }
 
@@ -318,6 +345,36 @@ static bool execParams(AsyncWebServerRequest *request) {
   return true;
 }
 
+/* /scan?new=1 zaczyna szukanie sieci, /scan podaje wynik */
+static void sendScan(AsyncWebServerRequest *request) {
+  if(request->hasArg("new")) network.requestScan();
+  String out = "{\"busy\":1}";
+  if(network.scanReady){
+    out = "{\"found\":[";
+    for(uint8_t i=0; i<network.scanCount; i++){
+      const found_t &f = network.scanFound[i];
+      char name[70], row[130];
+      jsonText(f.ssid, name, sizeof(name));
+      snprintf(row, sizeof(row), "%s{\"ssid\":\"%s\",\"rssi\":%d,\"open\":%d}", i ? "," : "", name, f.rssi, f.open);
+      out += row;
+    }
+    out += "]}";
+  }
+  AsyncWebServerResponse *response = request->beginResponse(200, "application/json", out);
+  response->addHeader("Cache-Control", "no-store");
+  request->send(response);
+}
+
+static void sendWifiState(AsyncWebServerRequest *request) {
+  static const char *const names[] = { "idle", "connecting", "done", "failed" };
+  const wifiState_e state = wifiMenuState();
+  char out[70];
+  snprintf(out, sizeof(out), "{\"state\":\"%s\",\"ip\":\"%s\"}", names[state], state==WIFI_DONE ? WiFi.localIP().toString().c_str() : "");
+  AsyncWebServerResponse *response = request->beginResponse(200, "application/json", out);
+  response->addHeader("Cache-Control", "no-store");
+  request->send(response);
+}
+
 void handleRequest(AsyncWebServerRequest * request) {
   if (!authorized(request)) { request->requestAuthentication(); return; }
   const String &url = request->url();
@@ -326,6 +383,14 @@ void handleRequest(AsyncWebServerRequest * request) {
     if(url=="/upload"){
       if (request->hasParam("plfile", true, true))      { netserver.importRequest = IMPL;   request->send(200); return; }
       if (request->hasParam("wifile", true, true))      { netserver.importRequest = IMWIFI; request->send(200); return; }
+    }
+    if(url=="/connect" && request->hasParam("ssid", true)){
+      const String ssid = request->getParam("ssid", true)->value();
+      const String pass = request->hasParam("pass", true) ? request->getParam("pass", true)->value() : String();
+      if(ssid.length() < 1 || ssid.length() > 32 || pass.length() > 63) { request->send(400); return; }
+      network.requestConnect(ssid.c_str(), pass.c_str());
+      request->send(200);
+      return;
     }
     if(url=="/update" && request->hasParam("update", true, true)){
       const bool ok = !Update.hasError();
@@ -351,9 +416,14 @@ void handleRequest(AsyncWebServerRequest * request) {
       netserver.sendFile(request, url.c_str());
       return;
     }
+    if(url=="/sys")       { netserver.sendSystem(request); return; }
+    if(url=="/scan")      { sendScan(request); return; }
+    if(url=="/wifistate") { sendWifiState(request); return; }
     if(url=="/emergency") { request->send_P(200, "text/html", emergency_form); return; }
     if(url=="/settings.html" || url=="/update.html" || url=="/index.html") { request->redirect("/"); return; }
     if(url=="/favicon.ico") { request->send(204); return; }
+    // telefon sprawdza dostęp do internetu; przekierowanie otwiera mu stronę radia
+    if(network.status == SOFT_AP) { request->redirect("http://" + WiFi.softAPIP().toString() + "/"); return; }
   }
   request->send(404, "text/plain", "Not found");
 }

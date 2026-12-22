@@ -151,6 +151,7 @@ class Config {
     bool saveWifi();
     void putNetworkFirst(const char *ssid, const char *password);
     void removeNetwork(uint8_t index);
+    void swapNetworks(uint8_t a, uint8_t b);
     bool saveWifiLine(const char* post);
     void setSmartStart(uint8_t ss);
     void setBitrateFormat(BitrateFormat fmt) { configFmt = fmt; }

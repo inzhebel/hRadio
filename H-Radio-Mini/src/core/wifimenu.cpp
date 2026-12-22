@@ -6,16 +6,14 @@
 #include "player.h"
 #include "display.h"
 #include "wifimenu.h"
+#include "wifiscan.h"
 
-#define MAX_FOUND        15
 #define CONNECT_TIME     15000
 #define MESSAGE_TIME     3000
 #define IDLE_TIME        120000     // po tylu ms bezczynności menu się zamyka
 
-enum screen_e : uint8_t { WS_ROOT, WS_PHONE, WS_SCAN, WS_FOUND, WS_HINT, WS_PASS, WS_CONNECT, WS_MESSAGE, WS_SAVED, WS_ACTION };
+enum screen_e : uint8_t { WS_ROOT, WS_PHONE, WS_SCAN, WS_FOUND, WS_HINT, WS_HINT2, WS_PASS, WS_CONNECT, WS_MESSAGE, WS_SAVED, WS_ACTION };
 enum root_e   : uint8_t { WR_PHONE, WR_MANUAL, WR_SAVED, WR_BACK };
-
-struct found_t { char ssid[33]; int8_t rssi; bool open; };
 
 static volatile bool     active = false;
 static volatile screen_e screen = WS_ROOT;
@@ -23,6 +21,9 @@ static volatile int16_t  item = 0;             // wskazana pozycja bieżącego e
 static uint32_t lastUse = 0, since = 0;
 static screen_e nextScreen = WS_ROOT;          // dokąd po skanowaniu albo komunikacie
 static bool     restartAfter = false;
+static bool     fromWeb = false;               // hasło wpisano na stronie, nie gałką
+static uint32_t messageTime = MESSAGE_TIME;
+static volatile wifiState_e state = WIFI_IDLE;
 static bool     disconnected = false;          // próba połączenia zerwała poprzednie: wyjście wymaga restartu
 static found_t  found[MAX_FOUND];
 static volatile uint8_t foundCount = 0;
@@ -32,17 +33,17 @@ static char     message[2][34];
 
 /* ---------- znaki hasła ---------- */
 
-static const char *const charsets[] = {
-  "abcdefghijklmnopqrstuvwxyz",
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-  "0123456789",
-  "!@#$%&*()-_=+[]{};:'\",.<>/?|^` \\~"
-};
-#define CHARSETS 4
-static volatile uint8_t charset = 0;
-enum special_e { SP_CANCEL, SP_DELETE, SP_DONE, SP_COUNT };   // za ostatnim znakiem; w lewo od pierwszego jest "gotowe"
-
-static int charCount() { return strlen(charsets[charset]); }
+/* Jedna lista wszystkich znaków. \001 = usuń, \002 = GOTOWE, \003 = anuluj; są po każdej grupie,
+   żeby z dowolnego miejsca było do nich blisko. */
+#define K_DELETE '\001'
+#define K_DONE   '\002'
+#define K_CANCEL '\003'
+static const char keys[] =
+  "abcdefghijklmnopqrstuvwxyz" "\001\002"
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZ" "\001\002"
+  "0123456789"                 "\001\002"
+  "!@#$%&*()-_=+[]{};:'\",.<>/?|^` \\~" "\003\001\002";
+#define KEY_COUNT ((int)sizeof(keys) - 1)
 
 /* ---------- pomocnicze ---------- */
 
@@ -61,6 +62,7 @@ static void showMessage(const char *top, const char *bottom, screen_e next) {
   strlcpy(message[0], top, sizeof(message[0]));
   strlcpy(message[1], bottom, sizeof(message[1]));
   nextScreen = next;
+  messageTime = MESSAGE_TIME;
   show(WS_MESSAGE);
 }
 
@@ -83,27 +85,6 @@ static int savedIndex(const char *name) {
   return -1;
 }
 
-/* Każda nazwa raz (najsilniejszy nadajnik), od najsilniejszej. */
-static void readScan(int count) {
-  uint8_t n = 0;
-  for(int i=0; i<count; i++){
-    const String name = WiFi.SSID(i);
-    if(name.length()==0 || name.length()>32) continue;
-    const int8_t rssi = WiFi.RSSI(i);
-    int at = -1;
-    for(uint8_t k=0; k<n; k++) if(strcmp(found[k].ssid, name.c_str())==0) at = k;
-    if(at >= 0) { if(rssi <= found[at].rssi) continue; }
-    else if(n < MAX_FOUND) at = n++;
-    else { at = n-1; if(rssi <= found[at].rssi) continue; }
-    strlcpy(found[at].ssid, name.c_str(), sizeof(found[at].ssid));
-    found[at].rssi = rssi;
-    found[at].open = WiFi.encryptionType(i) == WIFI_AUTH_OPEN;
-    while(at > 0 && found[at-1].rssi < found[at].rssi) { const found_t t = found[at]; found[at] = found[at-1]; found[at-1] = t; at--; }
-  }
-  foundCount = n;
-  WiFi.scanDelete();
-}
-
 static void closeMenu() {
   if(disconnected) { ESP.restart(); return; }
   if(setupMode()) { show(WS_ROOT); return; }
@@ -123,13 +104,13 @@ static void startConnect() {
       player.loop();
     }
   }
+  state = WIFI_CONNECTING;
   WiFi.disconnect();
   WiFi.begin(ssid, pass[0] ? pass : NULL);
   show(WS_CONNECT);
 }
 
 static void choosePassword() {
-  charset = 0;
   show(WS_HINT);
 }
 
@@ -145,7 +126,7 @@ static int itemCount() {
     case WS_FOUND:  return foundCount + 2;     // + szukaj ponownie, wróć
     case WS_SAVED:  return config.ssidsCount + 1;
     case WS_ACTION: return 3;
-    case WS_PASS:   return charCount() + SP_COUNT;
+    case WS_PASS:   return KEY_COUNT;
     default:        return 1;
   }
 }
@@ -161,24 +142,38 @@ bool wifiMenuActive() { return active; }
 
 bool wifiMenuIdle() { return active && setupMode() && !disconnected && screen==WS_ROOT && millis()-lastUse > 30000; }
 
+bool wifiMenuScanning() { return active && screen==WS_SCAN; }
+
+wifiState_e wifiMenuState() { return state; }
+void wifiMenuPending() { state = WIFI_CONNECTING; }
+
+void wifiMenuConnect(const char *name, const char *password) {
+  active = true;
+  fromWeb = true;
+  strlcpy(ssid, name, sizeof(ssid));
+  strlcpy(pass, password, sizeof(pass));
+  startConnect();
+}
+
 void wifiMenuTurn(int delta) {
   lastUse = millis();
-  if(screen == WS_HINT) { show(WS_PASS); return; }
+  if(screen != WS_CONNECT && screen != WS_MESSAGE) fromWeb = false;
+  if(screen == WS_HINT || screen == WS_HINT2) { show(WS_PASS); return; }
   const int count = itemCount();
   if(count < 2) return;
-  delta = screen == WS_PASS ? constrain(delta, -3, 3) : (delta > 0 ? 1 : -1);
+  delta = screen == WS_PASS ? constrain(delta, -6, 6) : (delta > 0 ? 1 : -1);
   item = ((item + delta) % count + count) % count;
   redraw();
 }
 
+static void cancelPassword() { if(disconnected) closeMenu(); else show(WS_ROOT); }
+
 void wifiMenuHold() {
   lastUse = millis();
   switch(screen){
-    case WS_HINT:
-    case WS_PASS: {
-      const bool letters = charset < 2 && item < charCount();
-      charset = (charset + 1) % CHARSETS;
-      show(WS_PASS, letters && charset == 1 ? item : 0);     // a -> A zostaje na tej samej literze
+    case WS_PASS: {                            // kasuje ostatni znak, a z pustego hasła wraca
+      const size_t len = strlen(pass);
+      if(len) { pass[len-1] = 0; redraw(); } else cancelPassword();
       break;
     }
     case WS_CONNECT:
@@ -189,27 +184,26 @@ void wifiMenuHold() {
 }
 
 static void clickPassword() {
-  const int n = charCount();
   const size_t len = strlen(pass);
-  if(item < n){
-    if(len + 1 >= sizeof(pass)) return;
-    pass[len+1] = 0;
-    pass[len] = charsets[charset][item];
-    redraw();
-    return;
-  }
-  switch(item - n){
-    case SP_CANCEL: if(disconnected) closeMenu(); else show(WS_ROOT); break;
-    case SP_DELETE: if(len) pass[len-1] = 0; redraw(); break;
-    case SP_DONE:
+  switch(keys[item]){
+    case K_CANCEL: cancelPassword(); break;
+    case K_DELETE: if(len) pass[len-1] = 0; redraw(); break;
+    case K_DONE:
       if(len < 8) showMessage("Hasło za krótkie", "min. 8 znaków", WS_PASS);
       else startConnect();
+      break;
+    default:
+      if(len + 1 >= sizeof(pass)) return;
+      pass[len+1] = 0;
+      pass[len] = keys[item];
+      redraw();
       break;
   }
 }
 
 void wifiMenuClick() {
   lastUse = millis();
+  if(screen != WS_CONNECT && screen != WS_MESSAGE) fromWeb = false;
   switch(screen){
     case WS_ROOT:
       switch(rootItem(item)){
@@ -247,7 +241,8 @@ void wifiMenuClick() {
       else if(signalOf(ssid)==0) showMessage("Poza zasięgiem", ssid, WS_SAVED);
       else startConnect();
       break;
-    case WS_HINT: show(WS_PASS); break;
+    case WS_HINT:  show(WS_HINT2); break;
+    case WS_HINT2: show(WS_PASS); break;
     case WS_PASS: clickPassword(); break;
     default: break;
   }
@@ -259,27 +254,30 @@ void wifiMenuLoop() {
   switch(screen){
     case WS_SCAN: {
       const int n = WiFi.scanComplete();
-      if(n >= 0) { readScan(n); show(nextScreen); }
+      if(n >= 0) { foundCount = collectNetworks(n, found); show(nextScreen); }
       else if(now - since > 15000 || (n == WIFI_SCAN_FAILED && now - since > 3000)) showMessage("Błąd szukania", "spróbuj ponownie", WS_ROOT);
       break;
     }
-    case WS_HINT: if(now - since > 2500) show(WS_PASS); break;
+    case WS_HINT:  if(now - since > 3000) show(WS_HINT2); break;
+    case WS_HINT2: if(now - since > 3000) show(WS_PASS); break;
     case WS_CONNECT:
       if(now - since < 1500) break;            // poprzednie połączenie może się jeszcze kończyć
       if(WiFi.status()==WL_CONNECTED && WiFi.SSID()==ssid){
         config.putNetworkFirst(ssid, pass);
         restartAfter = true;
         showMessage("Połączono", WiFi.localIP().toString().c_str(), WS_ROOT);
+        if(fromWeb) messageTime = 10000;         // strona musi zdążyć odebrać wynik
+        state = WIFI_DONE;
       }
       else if(now - since > CONNECT_TIME){
         WiFi.disconnect();
+        state = WIFI_FAILED;
         const bool secured = pass[0] != 0;
-        if(secured) charset = 0;
-        showMessage("Nie połączono", secured ? "sprawdź hasło" : ssid, secured ? WS_PASS : WS_ROOT);
+        showMessage("Nie połączono", secured ? "sprawdź hasło" : ssid, secured && !fromWeb ? WS_PASS : WS_ROOT);
       }
       break;
     case WS_MESSAGE:
-      if(now - since < MESSAGE_TIME) break;
+      if(now - since < messageTime) break;
       if(restartAfter) { ESP.restart(); return; }
       show(nextScreen);
       break;
@@ -294,21 +292,23 @@ void wifiMenuLoop() {
 static void passwordText(char *top, size_t topSize, char *bottom, size_t bottomSize) {
   const size_t len = strlen(pass);
   snprintf(top, topSize, "%s_", pass + (len > 15 ? len - 15 : 0));
-  const char *set = charsets[charset];
-  const int n = charCount(), i = item;
-  if(i >= n){
-    static const char *const names[SP_COUNT] = { "[anuluj]", "[usuń znak]", "[GOTOWE]" };
-    if(i - n < SP_COUNT) strlcpy(bottom, names[i - n], bottomSize);   // rysuje inne zadanie: zestaw znaków mógł się właśnie zmienić
-    return;
+  const int i = item;
+  const char *name = NULL;
+  switch(keys[i]){
+    case K_DELETE: name = "[usuń znak]"; break;
+    case K_DONE:   name = "[GOTOWE]"; break;
+    case K_CANCEL: name = "[anuluj]"; break;
+    // tych znaków LCD nie ma albo ich nie widać
+    case ' ':      name = "[spacja]"; break;
+    case '\\':     name = "[ukośnik lewy]"; break;
+    case '~':      name = "[tylda]"; break;
   }
-  // tych znaków LCD nie ma albo ich nie widać
-  if(set[i] == ' ')  { strlcpy(bottom, "[spacja]", bottomSize); return; }
-  if(set[i] == '\\') { strlcpy(bottom, "[ukośnik lewy]", bottomSize); return; }
-  if(set[i] == '~')  { strlcpy(bottom, "[tylda]", bottomSize); return; }
+  if(name) { strlcpy(bottom, name, bottomSize); return; }
   char row[17];
   for(int c=0; c<16; c++){
-    const int k = c < 6 ? i - 6 + c : i + c - 8;
-    row[c] = c==6 ? '[' : c==7 ? set[i] : c==8 ? ']' : (k>=0 && k<n ? set[k] : ' ');
+    const int k = (c < 6 ? i - 6 + c : i + c - 8) + KEY_COUNT;
+    const char key = keys[k % KEY_COUNT];
+    row[c] = c==6 ? '[' : c==7 ? keys[i] : c==8 ? ']' : key < ' ' || key == '\\' || key == '~' ? ' ' : key;
   }
   row[16] = 0;
   strlcpy(bottom, row, bottomSize);
@@ -320,14 +320,14 @@ void wifiMenuText(char *top, size_t topSize, char *bottom, size_t bottomSize) {
   switch(screen){
     case WS_ROOT: {
       static const char *const names[] = { "> Użyj telefonu", "> Wpisz ręcznie", "> Zapisane sieci", "> Wróć" };
-      strlcpy(top, !setupMode() ? "Sieć WiFi" : config.ssidsCount ? "Brak sieci WiFi" : "Połącz z WiFi", topSize);
+      strlcpy(top, !setupMode() ? "Sieć WiFi" : config.ssidsCount ? "Brak sieci WiFi: kręć i kliknij" : "Połącz z WiFi: kręć i kliknij", topSize);
       strlcpy(bottom, names[rootItem(i)], bottomSize);
       break;
     }
     case WS_PHONE:
       if(setupMode()){
         snprintf(top, topSize, "WiFi: %s", AP_SSID);
-        snprintf(bottom, bottomSize, "%s%s, strona: %s", sizeof(AP_PASSWORD)>1 ? "hasło: " : "bez hasła", AP_PASSWORD, WiFi.softAPIP().toString().c_str());
+        snprintf(bottom, bottomSize, "%s%s potem strona %s", sizeof(AP_PASSWORD)>1 ? "hasło: " : "bez hasła", AP_PASSWORD, WiFi.softAPIP().toString().c_str());
       } else {
         strlcpy(top, "Otwórz stronę:", topSize);
         strlcpy(bottom, WiFi.localIP().toString().c_str(), bottomSize);
@@ -337,7 +337,7 @@ void wifiMenuText(char *top, size_t topSize, char *bottom, size_t bottomSize) {
     case WS_FOUND:
       if(i < foundCount){
         strlcpy(top, found[i].ssid, topSize);
-        snprintf(bottom, bottomSize, "%d dBm%s", found[i].rssi, savedIndex(found[i].ssid)>=0 ? " zapis." : found[i].open ? " otwarta" : "");
+        snprintf(bottom, bottomSize, "zasięg %s%s", signalName(found[i].rssi), savedIndex(found[i].ssid)>=0 ? ", zapisana" : found[i].open ? ", bez hasła" : "");
       } else {
         strlcpy(top, foundCount ? "Lista sieci" : "Brak sieci", topSize);
         strlcpy(bottom, i == foundCount ? "> Szukaj znowu" : "> Wróć", bottomSize);
@@ -347,7 +347,7 @@ void wifiMenuText(char *top, size_t topSize, char *bottom, size_t bottomSize) {
       if(i < config.ssidsCount){
         const int rssi = signalOf(config.ssids[i].ssid);
         snprintf(top, topSize, "%d. %s", i+1, config.ssids[i].ssid);
-        if(rssi) snprintf(bottom, bottomSize, "%d dBm", rssi); else strlcpy(bottom, "poza zasięgiem", bottomSize);
+        if(rssi) snprintf(bottom, bottomSize, "zasięg %s", signalName(rssi)); else strlcpy(bottom, "poza zasięgiem", bottomSize);
       } else {
         strlcpy(top, "Zapisane sieci", topSize);
         strlcpy(bottom, "> Wróć", bottomSize);
@@ -360,8 +360,12 @@ void wifiMenuText(char *top, size_t topSize, char *bottom, size_t bottomSize) {
       break;
     }
     case WS_HINT:
-      strlcpy(top, "Przytrzymaj:", topSize);
-      strlcpy(bottom, "zmiana a/A/1/#", bottomSize);
+      strlcpy(top, "Kręć: szukaj", topSize);
+      strlcpy(bottom, "Kliknij: wpisz", bottomSize);
+      break;
+    case WS_HINT2:
+      strlcpy(top, "Po haśle wybierz", topSize);
+      strlcpy(bottom, "[GOTOWE]", bottomSize);
       break;
     case WS_PASS: passwordText(top, topSize, bottom, bottomSize); break;
     case WS_CONNECT:

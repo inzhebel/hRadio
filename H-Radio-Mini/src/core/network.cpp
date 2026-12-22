@@ -1,5 +1,6 @@
 #include "options.h"
 #include <ESPmDNS.h>
+#include <DNSServer.h>
 #include "network.h"
 #include "display.h"
 #include "config.h"
@@ -19,6 +20,7 @@
 #endif
 
 MyNetwork network;
+static DNSServer dns;      // w sieci początkowej każdy adres prowadzi do radia, więc telefon sam otwiera stronę
 
 /* Przetrwa ESP.restart(), ale nie wyłączenie zasilania. */
 #define RESUME_MARK 0x48526164
@@ -120,7 +122,7 @@ void MyNetwork::begin() {
 void MyNetwork::_waitForKnown() {
   static bool scanning = false;
   static uint32_t last = 0;
-  if(!wifiMenuIdle() || WiFi.softAPgetStationNum() > 0) { scanning = false; last = millis(); return; }
+  if(_scanWanted || _scanning || !wifiMenuIdle() || WiFi.softAPgetStationNum() > 0) { scanning = false; last = millis(); return; }
   if(!scanning){
     if(millis() - last < 30000) return;
     last = millis();
@@ -142,7 +144,55 @@ void MyNetwork::_waitForKnown() {
   }
 }
 
+void MyNetwork::requestConnect(const char *ssid, const char *password) {
+  strlcpy(_newSsid, ssid, sizeof(_newSsid));
+  strlcpy(_newPassword, password, sizeof(_newPassword));
+  if(!password[0])      // puste hasło do znanej sieci = użyj zapisanego
+    for(uint8_t i=0; i<config.ssidsCount; i++)
+      if(strcmp(config.ssids[i].ssid, ssid)==0) strlcpy(_newPassword, config.ssids[i].password, sizeof(_newPassword));
+  wifiMenuPending();
+  _connectWanted = true;
+}
+
+void MyNetwork::_webRequests() {
+  static uint32_t started = 0;
+  if(_scanWanted && !_scanning && !wifiMenuScanning()){
+    _scanWanted = false;
+    WiFi.scanDelete();
+    WiFi.scanNetworks(true);
+    started = millis();
+    _scanning = true;
+  }
+  if(_scanning){
+    const int n = WiFi.scanComplete();
+    if(n >= 0 || millis() - started > 12000){
+      scanCount = n > 0 ? collectNetworks(n, scanFound) : 0;
+      _scanning = false;
+      scanReady = true;
+    }
+  }
+  if(_connectWanted && !_scanning){
+    _connectWanted = false;
+    if(status == SOFT_AP) wifiMenuConnect(_newSsid, _newPassword);     // od razu sprawdza hasło
+    else {
+      // działające radio: zapisz i zacznij od nowa; przy złym haśle wróci do poprzedniej sieci
+      config.putNetworkFirst(_newSsid, _newPassword);
+      if(player.isRunning()) resumeAfterRestart();
+      delay(500);
+      ESP.restart();
+    }
+  }
+  if(_moveUp >= 0 || _remove >= 0){
+    if(_moveUp > 0 && _moveUp < config.ssidsCount) config.swapNetworks(_moveUp - 1, _moveUp);
+    if(_remove >= 0) config.removeNetwork(_remove);
+    _moveUp = _remove = -1;
+    netserver.requestOnChange(GETNETS, 0);
+  }
+}
+
 void MyNetwork::loop() {
+  if(status == SOFT_AP) dns.processNextRequest();
+  _webRequests();
   if(status == SOFT_AP) { if(config.ssidsCount > 0) _waitForKnown(); return; }
   // sieć nie wraca od minuty: zacznij od nowa, żeby móc wybrać inną z zapisanych
   if(beginReconnect && !switching && !wifiMenuActive() && millis() - _lostAt > WIFI_LOST_RESTART){
@@ -166,6 +216,7 @@ void rebootTime() {
 void MyNetwork::raiseSoftAP() {
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID, AP_PASSWORD);
+  dns.start(53, "*", WiFi.softAPIP());
   Serial.println("##[BOOT]#");
   BOOTLOG("************************************************");
   BOOTLOG("Running in AP mode");
