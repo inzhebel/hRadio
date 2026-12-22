@@ -16,6 +16,7 @@
 Config config;
 
 void u8fix(char *src){
+  if (*src == 0) return;
   char last = src[strlen(src)-1]; 
   if ((uint8_t)last >= 0xC2) src[strlen(src)-1]='\0';
 }
@@ -206,6 +207,7 @@ void Config::configPostPlaying(uint16_t stationId){
     saveValue(&store.lastSdStation, stationId);
   }
   if(store.smartstart!=2) setSmartStart(1);
+  if(strcmp(station.title, LANG::const_PlConnect)==0) setTitle("");   // gra: do czasu tytułu ekran pokazuje format
   netserver.requestOnChange(MODE, 0);
 }
 void Config::initPlaylistMode(){
@@ -400,6 +402,17 @@ uint8_t Config::setCountStation(uint16_t val) {
 uint8_t Config::setLastSSID(uint8_t val) {
   saveValue(&store.lastSSID, val);
   return store.lastSSID;
+}
+
+const char *Config::formatName() {
+  switch (configFmt) {
+    case BF_MP3:  return "MP3";
+    case BF_AAC:  return "AAC";
+    case BF_FLAC: return "FLAC";
+    case BF_OGG:  return "OGG";
+    case BF_WAV:  return "WAV";
+    default:      return "";
+  }
 }
 
 void Config::setTitle(const char* title) {

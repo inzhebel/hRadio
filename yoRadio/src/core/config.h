@@ -161,6 +161,7 @@ class Config {
     bool saveWifiLine(const char* post);
     void setSmartStart(uint8_t ss);
     void setBitrateFormat(BitrateFormat fmt) { configFmt = fmt; }
+    const char *formatName();
     void initPlaylist();
     void indexPlaylist();
     void initSDPlaylist();

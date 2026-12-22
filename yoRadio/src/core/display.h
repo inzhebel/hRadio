@@ -40,6 +40,7 @@ class Display {
     void _start();
     void _draw();
     void _drawVolume();
+    void _drawPlayer();
     void _drawStation();
     void _drawMenu();
     void _createDspTask();

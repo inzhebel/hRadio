@@ -155,9 +155,20 @@ void Display::_drawMenu() {
   _set(1, value);
 }
 
+void Display::_drawPlayer() {
+  _set(0, config.station.name);
+  if(config.station.title[0] || player.status() != PLAYING) { _set(1, config.station.title); return; }
+  // stacja nie podała tytułu: format i jakość strumienia
+  char buf[LCD_COLS+1];
+  const char *format = config.formatName();
+  if(config.station.bitrate) snprintf(buf, sizeof(buf), "%s%s%u kb/s", format, *format ? " " : "", config.station.bitrate);
+  else strlcpy(buf, *format ? format : LANG::const_PlPlaying, sizeof(buf));
+  _set(1, buf);
+}
+
 void Display::_draw() {
   switch(_mode){
-    case PLAYER:   _set(0, config.station.name); _set(1, config.station.title); break;
+    case PLAYER:   _drawPlayer(); break;
     case VOL:      _drawVolume(); break;
     case STATIONS: _drawStation(); break;
     case MENU:     _drawMenu(); break;

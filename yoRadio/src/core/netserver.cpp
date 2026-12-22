@@ -90,17 +90,6 @@ void NetServer::sendFile(AsyncWebServerRequest *request, const char * path) {
   request->send(response);
 }
 
-static const char *getFormat(BitrateFormat format) {
-  switch (format) {
-    case BF_MP3:  return "MP3";
-    case BF_AAC:  return "AAC";
-    case BF_FLAC: return "FLAC";
-    case BF_OGG:  return "OGG";
-    case BF_WAV:  return "WAV";
-    default:      return "";
-  }
-}
-
 void NetServer::_playlistSaved() {
   if(config.getMode()==PM_WEB){
     config.indexPlaylist();
@@ -166,7 +155,7 @@ void NetServer::processQueue(){
       snprintf(wsBuf, sizeof(wsBuf), "{\"rssi\":%d}", rssi);
       break;
     case BITRATE:
-      snprintf(wsBuf, sizeof(wsBuf), "{\"bitrate\":%d,\"fmt\":\"%s\"}", config.station.bitrate, getFormat(config.configFmt));
+      snprintf(wsBuf, sizeof(wsBuf), "{\"bitrate\":%d,\"fmt\":\"%s\"}", config.station.bitrate, config.formatName());
       break;
     case MODE:
       snprintf(wsBuf, sizeof(wsBuf), "{\"playing\":%d}", player.status() == PLAYING);

@@ -5,14 +5,24 @@
 //              Audio handlers                 //
 //=============================================//
 
+static void setFormat(BitrateFormat format) {
+  config.setBitrateFormat(format);
+  display.putRequest(NEWSTATION);
+  netserver.requestOnChange(BITRATE, 0);
+}
+
+/* Tytuł złożony z samych spacji i myślników (np. " - ") traktujemy jak brak tytułu. */
+static bool hasText(const char *info) { return info[strspn(info, " -\t")] != 0; }
+
 void audio_info(const char *info) {
   if(player.lockOutput) return;
   if(config.store.audioinfo) telnet.printf("##AUDIO.INFO#: %s\n", info);
-  if (strstr(info, "format is aac")  != NULL) { config.setBitrateFormat(BF_AAC); }
-  if (strstr(info, "format is flac") != NULL) { config.setBitrateFormat(BF_FLAC); }
-  if (strstr(info, "format is mp3")  != NULL) { config.setBitrateFormat(BF_MP3); }
-  if (strstr(info, "format is wav")  != NULL) { config.setBitrateFormat(BF_WAV); }
-  if (strstr(info, "skip metadata") != NULL) config.setTitle(config.station.name);
+  if (strstr(info, "format is aac")  != NULL) { setFormat(BF_AAC); }
+  if (strstr(info, "format is flac") != NULL) { setFormat(BF_FLAC); }
+  if (strstr(info, "format is mp3")  != NULL) { setFormat(BF_MP3); }
+  if (strstr(info, "format is wav")  != NULL) { setFormat(BF_WAV); }
+  if (strstr(info, "format is ogg")  != NULL) { setFormat(BF_OGG); }
+  if (strstr(info, "skip metadata") != NULL) config.setTitle("");
   if (strstr(info, "Account already in use") != NULL || strstr(info, "HTTP/1.0 401") != NULL) {
     player.setError(info);
     
@@ -28,6 +38,7 @@ void audio_bitrate(const char *info)
 {
   if(config.store.audioinfo) telnet.printf("%s %s\n", "##AUDIO.BITRATE#:", info);
   config.station.bitrate = atoi(info) / 1000;
+  display.putRequest(NEWSTATION);
   netserver.requestOnChange(BITRATE, 0);
 }
 
@@ -41,12 +52,12 @@ void audio_showstation(const char *info) {
 }
 
 void audio_showstreamtitle(const char *info) {
-  if (strstr(info, "Account already in use") != NULL || strstr(info, "HTTP/1.0 401") != NULL || strstr(info, "HTTP/1.1 401") != NULL) player.setError(info);
-  bool p = (strlen(info) > 0);
+  // zamiast tytułu biblioteka podaje tu też odpowiedź serwera, np. "HTTP/1.1 404 Not Found"
+  if (strncasecmp(info, "HTTP/", 5) == 0 || strstr(info, "Account already in use") != NULL) { player.setError(info); return; }
   #ifdef DEBUG_TITLES
     config.setTitle(DEBUG_TITLES);
   #else
-    config.setTitle(p?info:config.station.name);
+    config.setTitle(hasText(info) ? info : "");
   #endif
 }
 

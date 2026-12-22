@@ -10,6 +10,7 @@ Uproszczony fork [ёRadio](https://github.com/e2002/yoradio) (e2002), zrobiony z
 - Bez zegara, synchronizacji czasu, RTC, pogody i wygaszacza.
 - Jedna strona WWW po polsku, wbudowana w firmware. Nie trzeba osobno wgrywać plików do SPIFFS.
 - Polskie znaki na LCD są zamieniane na litery bez ogonków, a długie teksty dzielone na fragmenty (`LCD_PAGE_TIME`).
+- Gdy stacja nie podaje tytułu, druga linia pokazuje format i jakość, np. `MP3 128 kb/s`.
 
 Bez zmian zostały: dźwięk przez I2S lub VS1053, karta SD, MQTT, Home Assistant, telnet, OTA i wtyczki.
 

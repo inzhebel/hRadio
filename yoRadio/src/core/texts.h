@@ -5,6 +5,7 @@
 namespace LANG {
   const char const_PlReady[]   = "[gotowe]";
   const char const_PlStopped[] = "[stop]";
+  const char const_PlPlaying[] = "[gra]";
   const char const_PlConnect[] = "[łączenie]";
   const char const_Volume[]    = "Głośność";
   const char const_Station[]   = "Stacja";
