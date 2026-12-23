@@ -11,7 +11,7 @@ Włączasz i gra. Bez aplikacji, konta i chmury.
 
 *Simple ESP32 internet radio with a 16x2 LCD, a single rotary encoder and a Polish web interface. Based on yoRadio.*
 
-![Ekrany radia](docs/lcd.png)
+![H-Radio Mini w czarnej obudowie, z niebieskim ekranem i jedną gałką](docs/radio.jpg)
 
 ## Co potrafi
 
@@ -37,6 +37,8 @@ Włączasz i gra. Bez aplikacji, konta i chmury.
 | Długie naciśnięcie | głośność; znika po 3 s bez ruchu | wyjście |
 
 W nawiasach `< >` stoi zawsze to, co zmienia gałka.
+
+![Ekrany radia](docs/lcd.png)
 
 ```
 Menu
