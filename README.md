@@ -60,6 +60,9 @@ Zatrzymać radio można tylko na stronie WWW.
 - enkoder obrotowy z przyciskiem
 - przetwornik I2S, np. PCM5102, UDA1334A albo MAX98357 (ten ma wbudowany wzmacniacz)
 - zasilacz 5 V
+- płytka połączeniowa do rozdzielenia zasilania, np. „I2C Bus Expansion Board” (nieobowiązkowa, ale zmniejsza ryzyko zwarcia
+  luźnych przewodów)
+- włącznik (nieobowiązkowy)
 
 > [!NOTE]
 > Program działa na zwykłym ESP32. Kod dopuszcza też ESP32-S3 i C3, ale nikt ich z tym programem nie sprawdził.
