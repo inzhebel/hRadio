@@ -2,106 +2,237 @@
 
 *by inz.hebel*
 
-Małe radio internetowe na ESP32, bez głośników, z wyjściem audio, z ekranem LCD 1602 (I2C) i jedną gałką.
-Zmodyfikowana i uproszczona wersja [ёRadio](https://github.com/e2002/yoradio) 0.9.720 autorstwa e2002.
+[![Kompilacja](https://github.com/inzhebel/hRadio/actions/workflows/build.yml/badge.svg)](https://github.com/inzhebel/hRadio/actions/workflows/build.yml)
+![ESP32](https://img.shields.io/badge/ESP32-Arduino-blue)
+[![Licencja GPL-3.0](https://img.shields.io/badge/licencja-GPL--3.0-green)](LICENSE)
 
-## Co się różni od oryginału
+**Proste radio internetowe na ESP32: ekran LCD 1602, jedna gałka i strona WWW po polsku.**
+Włączasz i gra. Bez aplikacji, konta i chmury.
 
-- Tylko ekran LCD 1602 z konwerterem I2C. Kod pozostałych wyświetlaczy, dotyku i Nextion usunięty.
-- Tylko jedna gałka. Przyciski, drugi enkoder i pilot IR usunięte.
-- Telnet domyślnie wyłączony (`USE_TELNET` w `myoptions.h`).
-- Bez karty SD, MQTT, integracji z Home Assistant i usypiania.
-- Bez zegara, synchronizacji czasu, RTC, pogody i wygaszacza.
-- Jedna strona WWW po polsku, wbudowana w firmware. Nie trzeba osobno wgrywać plików do SPIFFS.
-- Polskie znaki na LCD (gdy jest ich na ekranie więcej niż 8 różnych, reszta jest bez ogonków).
-- Długie teksty na LCD są dzielone na fragmenty (`LCD_PAGE_TIME`).
-- Gdy stacja nie podaje tytułu, druga linia pokazuje format i jakość, np. `MP3 128 kbps`.
+*Simple ESP32 internet radio with a 16x2 LCD, a single rotary encoder and a Polish web interface. Based on yoRadio.*
 
-Bez zmian zostały: dźwięk przez I2S lub VS1053, OTA i wtyczki.
+![Ekrany radia](docs/lcd.png)
+
+## Co potrafi
+
+- odtwarza stacje MP3, AAC i FLAC przez przetwornik I2S albo VS1053
+- gra od razu po włączeniu i samo wznawia przerwany strumień
+- całą obsługę, razem z hasłem do WiFi, załatwisz jedną gałką
+- pokazuje polskie litery na zwykłym LCD 1602
+- pamięta do 5 sieci WiFi i wybiera je według Twojej kolejności
+- listę stacji zapisuje do pliku i wczytuje z pliku
+- aktualizuje się przez stronę WWW, bez kabla
+
+![Strona WWW radia](docs/www.png)
+
+**Spis treści:** [Obsługa](#obsługa) · [Zbuduj własne](#zbuduj-własne-radio) · [Pierwsze uruchomienie](#pierwsze-uruchomienie) ·
+[Dostosuj do siebie](#dostosuj-do-siebie) · [Rozwiązywanie problemów](#rozwiązywanie-problemów) · [Licencja](#licencja-i-autorzy)
 
 ## Obsługa
 
-| Ruch | Podczas grania | W menu |
+| Ruch gałki | Podczas grania | W menu |
 |---|---|---|
-| Obrót | wybór stacji; włącza się 2 s po ostatnim obrocie | następna pozycja albo wartość |
+| Obrót | wybór stacji; włącza się po 2 s | następna pozycja albo wartość |
 | Krótkie naciśnięcie | menu; przy wybieraniu stacji: włącz od razu | wybór |
-| Długie naciśnięcie | głośność (znika po 3 s bez ruchu) | wyjście |
+| Długie naciśnięcie | głośność; znika po 3 s bez ruchu | wyjście |
 
-Radio gra zawsze, a po zerwaniu strumienia łączy się samo. Zatrzymać je można tylko na stronie WWW.
-W nawiasach `< >` stoi zawsze to, co zmienia gałka: pozycja menu albo, po kliknięciu, jej wartość.
+W nawiasach `< >` stoi zawsze to, co zmienia gałka.
 
-`#define STATION_SELECT_DELAY 0` wyłącza automatyczny wybór stacji: zatwierdza ją wtedy tylko naciśnięcie.
+```
+Menu
+├── Korektor      tony wysokie, tony niskie
+├── Sieć WiFi     telefonem, pokrętłem, znane sieci
+├── Informacje    adres IP, nazwa w sieci, sieć i zasięg, wersja
+├── Ustawienia    krok głośności, restart radia
+└── Wyjście
+```
 
-## Podłączenie
+Zatrzymać radio można tylko na stronie WWW.
 
-Domyślne piny; wszystkie można zmienić w `myoptions.h`.
+## Zbuduj własne radio
 
-| Moduł | Sygnał → pin ESP32 |
-|---|---|
-| LCD 1602 I2C | SDA → 21, SCL → 22 |
-| DAC I2S | DIN → 27, BCK → 26, LCK → 25 |
-| Gałka | brak domyślnych; w przykładzie CLK → 32, DT → 33, SW → 14 |
+### 1. Części
 
-LCD 1602 zwykle potrzebuje 5 V. Jego konwerter podciąga wtedy SDA i SCL do 5 V, a piny ESP32 są
-przeznaczone na 3,3 V, więc użyj konwertera poziomów albo usuń rezystory podciągające z modułu
-i podciągnij linie do 3,3 V.
+- płytka ESP32 z 4 MB pamięci (pamięć PSRAM nie jest potrzebna)
+- wyświetlacz LCD 1602 z konwerterem I2C (PCF8574)
+- enkoder obrotowy z przyciskiem
+- przetwornik I2S, np. PCM5102, UDA1334A albo MAX98357 (ten ma wbudowany wzmacniacz)
+- zasilacz 5 V
 
-## Kompilacja
+> [!NOTE]
+> Program działa na zwykłym ESP32. Kod dopuszcza też ESP32-S3 i C3, ale nikt ich z tym programem nie sprawdził.
 
-**Gotowy plik z GitHuba:** po każdej zmianie w `main` GitHub sam kompiluje program z pinami z `H-Radio-Mini/myoptions.h`.
-Plik `.bin` pobierzesz w zakładce Actions (ostatnia kompilacja → Artifacts → `firmware`), rozpakujesz i wgrasz na stronie radia
-w Ustawienia → Firmware.
+### 2. Połączenia
 
-**Samodzielnie w Arduino IDE:**
+Piny są dowolne, wpiszesz je w następnym kroku. Oto domyślne i te z radia autora:
 
-1. Wpisz swoje piny w `H-Radio-Mini/myoptions.h` (wszystkie opcje: `examples/myoptions.h`). Plik z oryginalnego yoRadio też zadziała:
-   zbędne ustawienia są pomijane, a gałka opisana jako `ENC2_*` zostanie rozpoznana.
-2. Otwórz `H-Radio-Mini/H-Radio-Mini.ino` w Arduino IDE i wybierz płytkę „ESP32 Dev Module”.
-   Potrzebny jest pakiet ESP32 w wersji 2.0.0 lub nowszej. Dodatkowe biblioteki nie są potrzebne.
-3. Wgraj szkic. Jeśli jest za duży, wybierz Partition Scheme „Minimal SPIFFS”
-   (zmiana podziału pamięci kasuje listę stacji i sieci, więc najpierw pobierz kopię).
-4. Przy pierwszym uruchomieniu połącz radio z Wi-Fi (opis niżej).
-5. Radio od razu gra pierwszą stację z listy startowej. Listę zmienisz na stronie http://hradio.local/ (adres jest też w menu: Informacje).
+| Moduł | Sygnał | Opcja | Domyślnie | Radio autora |
+|---|---|---|---|---|
+| LCD | SDA | `I2C_SDA` | 21 | 19 |
+| | SCL | `I2C_SCL` | 22 | 21 |
+| Przetwornik I2S | DIN | `I2S_DOUT` | 27 | 26 |
+| | BCK / BCLK | `I2S_BCLK` | 26 | 25 |
+| | LCK / LRC / WSEL | `I2S_LRC` | 25 | 27 |
+| Gałka | CLK / S1 | `ENC_BTNL` | brak | 33 |
+| | DT / S2 | `ENC_BTNR` | brak | 32 |
+| | SW / KEY | `ENC_BTNB` | brak | 35 |
 
-### Przejście z oryginalnego yoRadio
+> [!WARNING]
+> LCD 1602 zwykle wymaga 5 V, a jego konwerter podciąga wtedy SDA i SCL do 5 V. Piny ESP32 są przeznaczone na 3,3 V.
+> Użyj konwertera poziomów albo usuń z modułu rezystory podciągające i podciągnij linie do 3,3 V.
 
-Zapisz najpierw `http://<adres>/data/playlist.csv` i `http://<adres>/data/wifi.csv`. Przy tym samym podziale
-pamięci lista stacji, sieci i ustawienia powinny zostać. Po wgraniu odśwież stronę przez Ctrl+F5:
-oryginał każe przeglądarce pamiętać stare pliki przez rok.
+Piny 34–39 nie mają wewnętrznego podciągania. Jeśli podłączasz do nich gałkę, potrzebujesz zewnętrznych rezystorów
+(moduły często je mają) i ustawienia `ENC_INTERNALPULLUP false`.
 
-## Wi-Fi
+### 3. Wpisz swoje piny
 
-Radio bez połączenia pokazuje menu Wi-Fi. W działającym radiu to samo menu otwiera kliknięcie pozycji „Sieć WiFi”.
+Pobierz projekt (**Code → Download ZIP**) i rozpakuj. Plik `H-Radio-Mini/myoptions.h` zawiera piny radia autora.
+Zastąp go plikiem `examples/myoptions.h` i zmień w nim to, co u Ciebie jest inne. Najmniejsza działająca konfiguracja to:
 
-- **Telefonem:** połącz telefon z siecią `hRadio` (hasło `12345987`). Strona radia powinna otworzyć się sama; jeśli nie,
-  otwórz http://192.168.4.1/. Wybierz sieć z listy i wpisz hasło. Radio od razu sprawdza, czy jest dobre.
+```cpp
+#ifndef myoptions_h
+#define myoptions_h
+
+#define ENC_BTNL  32
+#define ENC_BTNR  33
+#define ENC_BTNB  14
+
+#endif
+```
+
+`myoptions.h` z oryginalnego yoRadio też zadziała, jeśli opisuje gałkę i wyjście dźwięku.
+
+### 4. Wgraj program
+
+**Pierwszy raz użyj Arduino IDE i kabla USB:**
+
+1. W *File → Preferences* dodaj adres menedżera płytek:
+   `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
+2. W *Boards Manager* zainstaluj pakiet **esp32** firmy Espressif. Projekt jest kompilowany z wersją 3.3.12.
+3. Otwórz `H-Radio-Mini/H-Radio-Mini.ino`.
+4. Wybierz płytkę **ESP32 Dev Module** i *Partition Scheme* → **Minimal SPIFFS (1.9MB APP with OTA)**.
+   W domyślnym podziale pamięci program się nie mieści.
+5. Kliknij **Upload**. Dodatkowe biblioteki nie są potrzebne.
+
+**Potem możesz aktualizować przez WWW:** strona radia → Ustawienia → Zaawansowane → **Wgraj plik .bin**.
+
+Plik `.bin` skompiluje za Ciebie GitHub. Zrób fork, włącz w nim Actions i wpisz swoje piny w `H-Radio-Mini/myoptions.h`.
+Po każdej zmianie w gałęzi `main` gotowy plik znajdziesz w *Actions → ostatnia kompilacja → Artifacts → firmware*.
+
+> [!IMPORTANT]
+> Nie wgrywaj cudzego pliku `.bin`, jeśli Twoje połączenia są inne. Piny są zapisane w programie.
+
+## Pierwsze uruchomienie
+
+Nowe radio nie zna żadnej sieci, więc pokazuje menu „Połącz z WiFi”. Masz dwie drogi:
+
+- **Telefonem:** połącz telefon z siecią `hRadio` (hasło `12345987`). Strona radia powinna otworzyć się sama.
+  Jeśli nie, otwórz http://192.168.4.1/. Wybierz swoją sieć i wpisz hasło.
 - **Pokrętłem:** wybierz sieć i wpisz hasło. Znaki oraz „Wróć”, „Połącz” i „Usuń” leżą w jednym rzędzie.
-- **Znane sieci:** połącz z wybraną albo ją usuń.
+  Długie naciśnięcie przeskakuje do „Połącz”.
 
-Po włączeniu radio łączy się bez szukania z pierwszą siecią z listy, na kanale zapamiętanym ostatnio. Gdy jej nie ma
-albo sygnał jest słaby, szuka wszystkich sieci.
+Radio uruchomi się ponownie i zagra pierwszą stację. Stronę WWW znajdziesz pod adresem **http://hradio.local/**.
+Adres IP pokazuje też menu *Informacje*.
 
-Kolejność na liście to pierwszeństwo: radio wybiera pierwszą zapisaną sieć o sygnale co najmniej -75 dBm, a gdy takiej nie ma,
-najsilniejszą. Sieć wybrana gałką staje się pierwsza. Po minucie bez połączenia radio wybiera sieć od nowa, a gdy żadnej nie widzi,
-sprawdza co 30 s, czy któraś wróciła.
+<details>
+<summary><b>Jak radio wybiera sieć</b></summary>
 
-## Opcje kompilacji
+Kolejność na liście to pierwszeństwo. Po włączeniu radio próbuje połączyć się bez szukania z pierwszą siecią,
+na zapamiętanym kanale. Gdy jej nie ma albo sygnał jest słaby, szuka wszystkich sieci i wybiera pierwszą zapisaną
+o sygnale co najmniej -75 dBm, a gdy takiej nie ma, najsilniejszą.
 
-W `H-Radio-Mini/myoptions.h`, oprócz pinów, ustawisz: telnet, nazwę i hasło sieci początkowej, adres w sieci,
-hasło do strony WWW oraz czasy (wybór stacji, zmiana tekstu, menu).
+Po minucie bez połączenia wybiera sieć od nowa. Gdy nie widzi żadnej, sprawdza co 30 s, czy któraś wróciła.
 
-## Zmiana strony WWW i napisów
+</details>
 
-- Strona: edytuj `H-Radio-Mini/web/index.html`, potem uruchom `python3 H-Radio-Mini/web/build.py` i skompiluj szkic.
-- Lista startowa nowego radia: `H-Radio-Mini/stacje.csv`. Po zmianie też uruchom `build.py` (GitHub robi to sam).
-- Napisy na LCD: `H-Radio-Mini/src/core/texts.h`.
-- Lista stacji to plik z tabulatorami: `nazwa⇥adres⇥korekta głośności`. Korekty nie ma na stronie,
-  ale zapis ją zachowuje.
+<details>
+<summary><b>Przejście z oryginalnego yoRadio</b></summary>
 
-## Sterowanie przez adres
+Zapisz najpierw `http://<adres>/data/playlist.csv` i `http://<adres>/data/wifi.csv`. Przy tym samym podziale pamięci
+lista stacji, sieci i ustawienia powinny zostać. Zmiana podziału pamięci je kasuje, wtedy wczytaj zapisane pliki na stronie.
+Po wgraniu odśwież stronę przez Ctrl+F5.
 
-Np. `http://hradio.local/?play=3`, `?vol=120` (0–254), `?toggle=1`, `?next=1`, `?prev=1`.
+</details>
 
-## Licencja
+## Dostosuj do siebie
 
-GPL-3.0, tak jak oryginał. Autor yoRadio: [e2002](https://github.com/e2002). Szczegóły w pliku [LICENSE](LICENSE).
+| Co chcesz zmienić | Gdzie |
+|---|---|
+| Piny, sieć początkową i jej hasło, adres `.local`, czasy | `H-Radio-Mini/myoptions.h` |
+| Stacje, które dostaje nowe radio | `H-Radio-Mini/stacje.csv` |
+| Stronę WWW | `H-Radio-Mini/web/index.html` |
+| Napisy na ekranie | `H-Radio-Mini/src/core/texts.h`, `menu.cpp`, `wifimenu.cpp` |
+| Nazwę radia i podpis | `APP_NAME` i `APP_AUTHOR` w `H-Radio-Mini/src/core/options.h`, na stronie `web/index.html` |
+| Menu na ekranie | `H-Radio-Mini/src/core/menu.cpp` |
+
+Po zmianie strony albo `stacje.csv` uruchom `python3 H-Radio-Mini/web/build.py` i skompiluj program. GitHub robi to sam.
+
+### Lista stacji
+
+Zwykły plik tekstowy, jedna stacja w wierszu, pola oddzielone tabulatorem: nazwa, adres strumienia, korekta głośności.
+
+```
+Moje radio	https://przyklad.pl/radio.mp3	0
+```
+
+Taki sam plik zapisuje i wczytuje strona radia (zakładka *Stacje*).
+
+### Sterowanie z innych urządzeń
+
+Radio przyjmuje polecenia w adresie, więc możesz je podpiąć do automatyki domowej, skrótu w telefonie albo skryptu:
+
+| Adres | Działanie |
+|---|---|
+| `http://hradio.local/?play=3` | włącz stację nr 3 |
+| `http://hradio.local/?vol=120` | głośność 0–254 |
+| `http://hradio.local/?toggle=1` | graj / zatrzymaj |
+| `http://hradio.local/?next=1`, `?prev=1` | następna, poprzednia stacja |
+
+### Własny kod
+
+Wtyczka to klasa, która reaguje na zdarzenia: start, połączenie z siecią, włączenie stacji, zmianę tytułu. Skopiuj folder
+z `examples/plugins/` do `H-Radio-Mini/src/plugins/` i zmień go po swojemu.
+Listę zdarzeń znajdziesz w [opisie wtyczek](H-Radio-Mini/src/pluginsManager/README.md).
+
+### Bezpieczeństwo
+
+Radio jest przeznaczone do sieci domowej. **Nie wystawiaj go do internetu.** Domyślnie każdy w Twojej sieci może nim sterować
+i pobrać plik z hasłami WiFi. Hasło do strony włączysz opcjami `HTTP_USER` i `HTTP_PASS`, a hasło sieci początkowej
+zmienisz w `AP_PASSWORD`. Nie zostawiaj prawdziwych haseł w `myoptions.h`, jeśli Twoje repozytorium jest publiczne.
+
+## Rozwiązywanie problemów
+
+| Objaw | Co zrobić |
+|---|---|
+| Ekran świeci, ale jest pusty | Ustaw kontrast potencjometrem na konwerterze. Potem spróbuj `SCREEN_ADDRESS 0x3F`. |
+| Gałka działa odwrotnie | Zamień `ENC_BTNL` z `ENC_BTNR`. |
+| Jeden ząbek daje 0 albo 2 kroki | Zmień `ENC_HALFQUARD` (`true`, `false` albo `255`). |
+| Kompilacja: „Sketch too big” | Wybierz podział pamięci *Minimal SPIFFS*. |
+| Kompilacja: „USTAW PINY GALKI” | Wpisz piny gałki w `myoptions.h`. |
+| Nie działa `hradio.local` | Użyj adresu IP z menu *Informacje*. |
+| Nie ma dźwięku | Sprawdź piny I2S i głośność. Nowe radio startuje z głośnością 25%. |
+| Stacja nie odpowiada | Otwórz jej adres w przeglądarce. Stacje czasem go zmieniają. |
+| Chcesz zacząć od nowa | Strona radia → Ustawienia → Zaawansowane → *Ustawienia fabryczne*. |
+
+Więcej pokaże port szeregowy (115200 baud).
+
+## Licencja i autorzy
+
+H-Radio Mini to zmodyfikowana i uproszczona wersja [ёRadio](https://github.com/e2002/yoradio) 0.9.720, którego autorem jest
+[e2002](https://github.com/e2002). Dźwięk zapewniają biblioteki
+[ESP32-audioI2S](https://github.com/schreibfaul1/ESP32-audioI2S) i
+[ESP32-vs1053_ext](https://github.com/schreibfaul1/ESP32-vs1053_ext) (schreibfaul1).
+
+<details>
+<summary><b>Co się różni od oryginału</b></summary>
+
+- tylko LCD 1602 I2C; kod innych wyświetlaczy, dotyku i Nextion usunięty
+- tylko jedna gałka; bez dodatkowych przycisków, drugiego enkodera i pilota
+- bez karty SD, MQTT, integracji z Home Assistant, zegara, pogody i usypiania
+- nowe: menu na ekranie, konfiguracja WiFi gałką, polskie litery, strona WWW wbudowana w program, lista startowa
+- telnet domyślnie wyłączony
+
+</details>
+
+Licencja: **GPL-3.0** ([LICENSE](LICENSE)). Możesz używać, zmieniać i rozpowszechniać ten program. Jeśli przekazujesz go dalej,
+także w gotowym urządzeniu, zachowaj tę samą licencję, udostępnij kod źródłowy ze swoimi zmianami i zostaw informację o autorach.
