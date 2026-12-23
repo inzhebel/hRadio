@@ -64,7 +64,7 @@ struct config_t
   char      weatherlat[10];
   char      weatherlon[10];
   char      weatherkey[WEATHERKEY_LENGTH];
-  uint16_t  passwordStyle;   // w yoRadio nieużywane; bity 0-1 rozstaw liter, 2-3 długie naciśnięcie
+  uint16_t  _reserved;
   uint16_t  lastSdStation;
   bool      sdsnuffle;
   uint8_t   volsteps;
@@ -96,6 +96,14 @@ struct config_t
   uint16_t  timeSyncInterval;
   uint16_t  timeSyncIntervalRTC;
   uint16_t  weatherSyncInterval;
+};
+
+/* Kanał, na którym ostatnio działała pierwsza sieć z listy: pozwala łączyć się po włączeniu bez szukania. */
+struct quickWifi_t
+{
+  uint16_t magic;
+  uint8_t  channel;
+  char     ssid[33];
 };
 
 struct station_t
@@ -154,9 +162,8 @@ class Config {
     void swapNetworks(uint8_t a, uint8_t b);
     bool saveWifiLine(const char* post);
     void writeStarterStations();
-    uint8_t passwordSpacing() { return store.passwordStyle & 3; }
-    uint8_t passwordHold()    { const uint8_t h = (store.passwordStyle >> 2) & 3; return h < 3 ? h : 0; }
-    void setPasswordStyle(uint8_t spacing, uint8_t hold) { saveValue(&store.passwordStyle, (uint16_t)(spacing | hold << 2)); }
+    uint8_t quickChannel();                  // kanał do szybkiego łączenia z pierwszą siecią, 0 = nieznany
+    void saveQuickChannel(uint8_t channel);
     void setBitrateFormat(BitrateFormat fmt) { configFmt = fmt; }
     const char *formatName();
     void initPlaylist();

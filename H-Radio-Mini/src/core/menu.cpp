@@ -6,9 +6,9 @@
 #include "menu.h"
 #include "wifiscan.h"
 
-enum page_e   : uint8_t { PG_MAIN, PG_EQ, PG_INFO, PG_SETTINGS, PG_RESTART, PG_TEST };
-enum action_e : uint8_t { A_PAGE, A_VALUE, A_INFO, A_WIFI, A_TRIAL, A_RESTART, A_CLOSE };
-enum value_e  : uint8_t { V_TREBLE, V_BASS, V_VOLSTEP, V_SPACING, V_HOLD };
+enum page_e   : uint8_t { PG_MAIN, PG_EQ, PG_INFO, PG_SETTINGS, PG_RESTART };
+enum action_e : uint8_t { A_PAGE, A_VALUE, A_INFO, A_WIFI, A_RESTART, A_CLOSE };
+enum value_e  : uint8_t { V_TREBLE, V_BASS, V_VOLSTEP };
 enum info_e   : uint8_t { I_IP, I_NAME, I_WIFI, I_VERSION };
 
 struct item_t { const char *name; action_e action; uint8_t arg; };
@@ -18,9 +18,6 @@ static const item_t mainItems[] = {
   { "Sieć WiFi",       A_WIFI,  0 },
   { "Informacje",      A_PAGE,  PG_INFO },
   { "Ustawienia",      A_PAGE,  PG_SETTINGS },
-#if PASSWORD_TEST
-  { "Test",            A_PAGE,  PG_TEST },
-#endif
   { "Wyjście",         A_CLOSE, 0 },
 };
 static const item_t eqItems[] = {
@@ -32,7 +29,7 @@ static const item_t infoItems[] = {
   { "Adres IP",        A_INFO,  I_IP },
   { "Nazwa w sieci",   A_INFO,  I_NAME },
   { "Sieć i zasięg",   A_INFO,  I_WIFI },
-  { "Wersja programu", A_INFO,  I_VERSION },
+  { "Wersja",          A_INFO,  I_VERSION },
   { "Wróć",            A_PAGE,  PG_MAIN },
 };
 static const item_t settingsItems[] = {
@@ -44,18 +41,11 @@ static const item_t restartItems[] = {
   { "nie",             A_PAGE,  PG_SETTINGS },
   { "tak",             A_RESTART, 0 },
 };
-static const item_t testItems[] = {
-  { "Próba hasła",     A_TRIAL, 0 },
-  { "Rozstaw liter",   A_VALUE, V_SPACING },
-  { "Długie nacisk.",  A_VALUE, V_HOLD },
-  { "Wróć",            A_PAGE,  PG_MAIN },
-};
-
 struct pageDef_t { const char *title; const item_t *items; uint8_t count; };
 #define PAGE(title, items) { title, items, sizeof(items)/sizeof(items[0]) }
 static const pageDef_t pages[] = {
   PAGE("Menu", mainItems), PAGE("Korektor", eqItems), PAGE("Informacje", infoItems),
-  PAGE("Ustawienia", settingsItems), PAGE("Uruchomić znowu?", restartItems), PAGE("Test", testItems)
+  PAGE("Ustawienia", settingsItems), PAGE("Uruchomić znowu?", restartItems)
 };
 
 static volatile uint8_t page = PG_MAIN;
@@ -75,7 +65,6 @@ static void open(uint8_t newPage) {
 }
 
 void menuOpen() { page = PG_MAIN; open(PG_MAIN); }
-void menuOpenTest() { page = PG_MAIN; open(PG_TEST); }
 
 void menuTurn(bool forward) {
   const int d = forward ? 1 : -1;
@@ -85,8 +74,6 @@ void menuTurn(bool forward) {
     case V_TREBLE:  config.setTone(config.store.bass, config.store.middle, constrain(config.store.trebble + d, -16, 16)); break;
     case V_BASS:    config.setTone(constrain(config.store.bass + d, -16, 16), config.store.middle, config.store.trebble); break;
     case V_VOLSTEP: config.saveValue(&config.store.volsteps, (uint8_t)constrain(config.store.volsteps + d, 1, 20)); break;
-    case V_SPACING: config.setPasswordStyle((config.passwordSpacing() + 4 + d) % 4, config.passwordHold()); break;
-    case V_HOLD:    config.setPasswordStyle(config.passwordSpacing(), (config.passwordHold() + 3 + d) % 3); break;
   }
 }
 
@@ -97,7 +84,6 @@ menuResult_e menuClick() {
     case A_VALUE:   editing = !editing; break;
     case A_INFO:    break;
     case A_WIFI:    return MENU_WIFI;
-    case A_TRIAL:   return MENU_TRIAL;
     case A_RESTART: ESP.restart(); break;
     case A_CLOSE:   return MENU_CLOSE;
   }
@@ -105,14 +91,10 @@ menuResult_e menuClick() {
 }
 
 static void valueText(uint8_t which, char *out, size_t size) {
-  static const char *const spacing[] = { "1 abc [ d ] ef", "2 b c [ d ] e", "3 abcd [e] fg", "4 abcde[f]ghi" };
-  static const char *const hold[]    = { "do Połącz", "usuń znak", "wyjście" };
   switch(which) {
     case V_TREBLE:  snprintf(out, size, "%d", config.store.trebble); break;
     case V_BASS:    snprintf(out, size, "%d", config.store.bass); break;
     case V_VOLSTEP: snprintf(out, size, "%d", config.store.volsteps); break;
-    case V_SPACING: strlcpy(out, spacing[config.passwordSpacing()], size); break;
-    case V_HOLD:    strlcpy(out, hold[config.passwordHold()], size); break;
   }
 }
 
@@ -129,6 +111,13 @@ static void infoText(uint8_t which, char *out, size_t size) {
   }
 }
 
+/* W nawiasach stoi zawsze to, co zmienia gałka. Dłuższe napisy są bez spacji, żeby zmieścić się w 16 znakach. */
+void menuChoice(char *out, size_t size, const char *text) {
+  uint8_t length = 0;
+  for(const char *c = text; *c && length < 255; c++) if((*c & 0xC0) != 0x80) length++;      // znaki, nie bajty UTF-8
+  snprintf(out, size, length <= 12 ? "< %s >" : "<%s>", text);
+}
+
 void menuText(char *top, size_t topSize, char *bottom, size_t bottomSize) {
   const pageDef_t &p = pages[page];
   const uint8_t at = item;
@@ -137,19 +126,17 @@ void menuText(char *top, size_t topSize, char *bottom, size_t bottomSize) {
   char text[96];
   switch(i.action) {
     case A_VALUE:
-      strlcpy(top, i.name, topSize);
       valueText(i.arg, text, sizeof(text));
-      // rozstaw liter sam zawiera nawiasy i zajmuje cały wiersz
-      if(editing) snprintf(bottom, bottomSize, i.arg == V_SPACING ? "<%s>" : "< %s >", text);
-      else strlcpy(bottom, text, bottomSize);
+      if(editing) { strlcpy(top, i.name, topSize); menuChoice(bottom, bottomSize, text); }
+      else        { menuChoice(top, topSize, i.name); strlcpy(bottom, text, bottomSize); }
       break;
     case A_INFO:
-      strlcpy(top, i.name, topSize);
+      menuChoice(top, topSize, i.name);
       infoText(i.arg, bottom, bottomSize);
       break;
     default:
       strlcpy(top, p.title, topSize);
-      snprintf(bottom, bottomSize, "> %s", i.name);
+      menuChoice(bottom, bottomSize, i.name);
       break;
   }
 }

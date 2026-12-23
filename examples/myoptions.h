@@ -54,6 +54,5 @@
 #define STATION_SELECT_DELAY  2000    // od ostatniego obrotu do włączenia stacji; 0 = tylko kliknięciem
 #define LCD_PAGE_TIME         2500    // na każdy fragment długiego tekstu
 #define MENU_TIMEOUT          20000   // bezczynność, po której menu się zamyka
-#define SPLASH_TIME           1500    // ekran powitalny
 
 #endif

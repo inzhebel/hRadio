@@ -30,6 +30,7 @@ class MyNetwork {
     void _webRequests();
     uint8_t _failed = 0;                  // sieci widoczne przy starcie, z którymi się nie udało (bity)
     volatile uint32_t _lostAt = 0;
+    bool _connectQuick();
     bool _connectBest();
     bool _connect(uint8_t index, uint32_t timeout);
     void _waitForKnown();

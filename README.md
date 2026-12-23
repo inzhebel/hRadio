@@ -15,7 +15,7 @@ Zmodyfikowana i uproszczona wersja [ёRadio](https://github.com/e2002/yoradio) 0
 - Jedna strona WWW po polsku, wbudowana w firmware. Nie trzeba osobno wgrywać plików do SPIFFS.
 - Polskie znaki na LCD (gdy jest ich na ekranie więcej niż 8 różnych, reszta jest bez ogonków).
 - Długie teksty na LCD są dzielone na fragmenty (`LCD_PAGE_TIME`).
-- Gdy stacja nie podaje tytułu, druga linia pokazuje format i jakość, np. `MP3 128 kb/s`.
+- Gdy stacja nie podaje tytułu, druga linia pokazuje format i jakość, np. `MP3 128 kbps`.
 
 Bez zmian zostały: dźwięk przez I2S lub VS1053, OTA i wtyczki.
 
@@ -28,7 +28,7 @@ Bez zmian zostały: dźwięk przez I2S lub VS1053, OTA i wtyczki.
 | Długie naciśnięcie | głośność (znika po 3 s bez ruchu) | wyjście |
 
 Radio gra zawsze, a po zerwaniu strumienia łączy się samo. Zatrzymać je można tylko na stronie WWW.
-Wartość w nawiasach `< 2 >` zmienia się obrotem i zatwierdza krótkim naciśnięciem.
+W nawiasach `< >` stoi zawsze to, co zmienia gałka: pozycja menu albo, po kliknięciu, jej wartość.
 
 `#define STATION_SELECT_DELAY 0` wyłącza automatyczny wybór stacji: zatwierdza ją wtedy tylko naciśnięcie.
 
@@ -78,6 +78,9 @@ Radio bez połączenia pokazuje menu Wi-Fi. W działającym radiu to samo menu o
 - **Pokrętłem:** wybierz sieć i wpisz hasło. Znaki oraz „Wróć”, „Połącz” i „Usuń” leżą w jednym rzędzie.
 - **Znane sieci:** połącz z wybraną albo ją usuń.
 
+Po włączeniu radio łączy się bez szukania z pierwszą siecią z listy, na kanale zapamiętanym ostatnio. Gdy jej nie ma
+albo sygnał jest słaby, szuka wszystkich sieci.
+
 Kolejność na liście to pierwszeństwo: radio wybiera pierwszą zapisaną sieć o sygnale co najmniej -75 dBm, a gdy takiej nie ma,
 najsilniejszą. Sieć wybrana gałką staje się pierwsza. Po minucie bez połączenia radio wybiera sieć od nowa, a gdy żadnej nie widzi,
 sprawdza co 30 s, czy któraś wróciła.
@@ -85,7 +88,7 @@ sprawdza co 30 s, czy któraś wróciła.
 ## Opcje kompilacji
 
 W `H-Radio-Mini/myoptions.h`, oprócz pinów, ustawisz: telnet, nazwę i hasło sieci początkowej, adres w sieci,
-hasło do strony WWW oraz czasy (wybór stacji, zmiana tekstu, menu, ekran powitalny).
+hasło do strony WWW oraz czasy (wybór stacji, zmiana tekstu, menu).
 
 ## Zmiana strony WWW i napisów
 

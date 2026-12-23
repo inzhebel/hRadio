@@ -182,8 +182,8 @@ void Player::_play(uint16_t stationId) {
   isConnected=connecttohost(config.station.url);
   connproc = true;
   if(isConnected){
-    _status = PLAYING;
     _playingSince = millis();
+    _status = PLAYING;
     config.configPostPlaying();
     setOutputPins(true);
     if (player_on_start_play) player_on_start_play();

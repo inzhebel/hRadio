@@ -99,7 +99,6 @@ static void onClick() {
       case MENU_STAY:  showMenu(); break;
       case MENU_CLOSE: closeMenu(); break;
       case MENU_WIFI:  openWifi(); break;
-      case MENU_TRIAL: inMenu = false; wifiMenuTrial(); break;
     }
     return;
   }
@@ -144,7 +143,6 @@ void loopControls() {
     if(turn) wifiMenuTurn(turn);
     button.tick();
     wifiMenuLoop();
-    if(wifiMenuTrialEnded()) { inMenu = true; menuOpenTest(); showMenu(); }
     return;
   }
 

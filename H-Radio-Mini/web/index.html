@@ -216,7 +216,7 @@ function apply(d){
   if('current'in d){current=d.current;mark()}
   if('volume'in d&&Date.now()-dragVol>1000){$('volume').value=d.volume;volText()}
   if('playing'in d){$('play').textContent=d.playing?'Zatrzymaj':'Graj'}
-  if('bitrate'in d)rate=d.bitrate?`${d.fmt} ${d.bitrate} kb/s`.trim():'';
+  if('bitrate'in d)rate=d.bitrate?`${d.fmt} ${d.bitrate} kbps`.trim():'';
   if('rssi'in d)rssi='Wi-Fi: '+(d.rssi>=-65?'dobry':d.rssi>=-75?'średni':'słaby')+' zasięg';
   if('bitrate'in d||'rssi'in d)$('info').textContent=[rate,rssi].filter(Boolean).join(' · ');
   for(const k of['bass','middle','trebble','balance'])if(k in d&&document.activeElement!==$(k))$(k).value=d[k];

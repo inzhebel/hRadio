@@ -26,8 +26,8 @@
 #ifndef DSP_TASK_DELAY
   #define DSP_TASK_DELAY pdMS_TO_TICKS(10)
 #endif
-#ifndef SPLASH_TIME
-  #define SPLASH_TIME 1500      // ms ekranu powitalnego
+#ifndef FORMAT_TIME
+  #define FORMAT_TIME 3000      // ms pokazywania formatu po włączeniu stacji
 #endif
 #ifndef DSQ_SEND_DELAY
   #define DSQ_SEND_DELAY  pdMS_TO_TICKS(200)
@@ -59,9 +59,7 @@ void Display::init() {
   memset(_shown, ' ', sizeof(_shown));
   memset(_slot, 0, sizeof(_slot));
   _set(0, APP_NAME);
-  _set(1, APP_AUTHOR);
   _render();
-  delay(SPLASH_TIME);
   displayQueue = xQueueCreate( 8, sizeof( requestParams_t ) );
   while(displayQueue==NULL){;}
   _createDspTask();
@@ -186,8 +184,8 @@ void Display::_drawStation() {
   char buf[32];
   const uint16_t item = currentPlItem;
   snprintf(buf, sizeof(buf), "%s %u/%u", LANG::const_Station, item, config.playlistLength());
-  _set(0, buf);
-  _set(1, config.stationByNum(item));
+  _set(0, config.stationByNum(item));
+  _set(1, buf);
 }
 
 void Display::_drawMenu() {
@@ -198,14 +196,26 @@ void Display::_drawMenu() {
   if(_mode == WIFIMENU && wifiMenuRaw()) _setRaw(1, value); else _set(1, value);
 }
 
+/* Przez FORMAT_TIME od poznania formatu stacji pokazujemy format, potem tytuł. */
+bool Display::_formatTime() {
+  if(player.status() != PLAYING) return false;
+  const uint32_t play = player.playingSince(), now = millis();
+  if(play != _formatPlay) { _formatPlay = play; _formatAt = 0; }
+  if(!_formatAt){
+    if(!config.station.bitrate || !*config.formatName()) return now - play < FORMAT_TIME;     // stacja mogła nie podać wszystkiego
+    _formatAt = now - play < FORMAT_TIME ? now : play;
+  }
+  return now - _formatAt < FORMAT_TIME;
+}
+
 void Display::_drawPlayer() {
   _set(0, config.station.name);
-  if(config.station.title[0] || player.status() != PLAYING) { _set(1, config.station.title); return; }
-  // stacja nie podała tytułu: format i jakość strumienia
+  _formatShown = _formatTime();
+  if(player.status() != PLAYING || (config.station.title[0] && !_formatShown)) { _set(1, config.station.title); return; }
   char buf[LCD_COLS+1];
   const char *format = config.formatName();
-  if(config.station.bitrate) snprintf(buf, sizeof(buf), "%s%s%u kb/s", format, *format ? " " : "", config.station.bitrate);
-  else strlcpy(buf, *format ? format : LANG::const_PlPlaying, sizeof(buf));
+  if(config.station.bitrate) snprintf(buf, sizeof(buf), "%s%s%u kbps", format, *format ? " " : "", config.station.bitrate);
+  else strlcpy(buf, *format ? format : _formatShown ? LANG::const_PlConnect : LANG::const_PlPlaying, sizeof(buf));
   _set(1, buf);
 }
 
@@ -230,7 +240,7 @@ void Display::_start() {
     return;
   }
   _mode = PLAYER;
-  config.setTitle(LANG::const_PlReady);
+  config.setTitle(config.playlistLength() > 0 ? LANG::const_PlConnect : LANG::const_PlReady);
   _draw();
   _ready = true;
   pm.on_display_player();
@@ -240,6 +250,7 @@ void Display::_handle(const requestParams_t &request) {
   const bool online = network.status == CONNECTED;
   switch (request.type){
     case BOOTSTRING: {
+      if(request.payload < 0) { _set(1, LANG::const_BootScan); break; }
       char buf[48];
       snprintf(buf, sizeof(buf), "%s%s", LANG::const_BootWifi, config.ssids[request.payload].ssid);
       _set(1, buf);
@@ -280,6 +291,7 @@ void Display::loop() {
     pm.on_display_queue(request, pm_result);
     if(pm_result) _handle(request);
   }
+  if(_formatShown && _mode == PLAYER && !_formatTime()) _draw();     // minęły 3 s: pora na tytuł
   _render();
 }
 

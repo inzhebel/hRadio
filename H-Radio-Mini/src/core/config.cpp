@@ -145,6 +145,25 @@ template <class T> int Config::eepromRead(int ee, T& value) {
   return i;
 }
 
+#define QUICK_MAGIC 0x4857
+
+uint8_t Config::quickChannel() {
+  quickWifi_t q;
+  eepromRead(EEPROM_START_2, q);
+  if(q.magic != QUICK_MAGIC || q.channel > 13 || ssidsCount == 0) return 0;
+  return strncmp(q.ssid, ssids[0].ssid, sizeof(q.ssid)) == 0 ? q.channel : 0;
+}
+
+void Config::saveQuickChannel(uint8_t channel) {
+  if(quickChannel() == channel) return;       // bez zmian: oszczędzamy pamięć flash
+  quickWifi_t q;
+  memset(&q, 0, sizeof(q));
+  q.magic = QUICK_MAGIC;
+  q.channel = channel;
+  strlcpy(q.ssid, ssids[0].ssid, sizeof(q.ssid));
+  eepromWrite(EEPROM_START_2, q);
+}
+
 /* Usuwa zapisane sieci WiFi: po restarcie radio utworzy sieć początkową AP_SSID. */
 void Config::forgetWifi(){
   SPIFFS.remove(SSIDS_PATH);
@@ -200,7 +219,7 @@ void Config::setDefaults() {
   strlcpy(store.weatherlat,"55.7512", 10);
   strlcpy(store.weatherlon,"37.6184", 10);
   strlcpy(store.weatherkey,"", WEATHERKEY_LENGTH);
-  store.passwordStyle = 0;
+  store._reserved = 0;
   store.lastSdStation = 0;
   store.sdsnuffle = false;
   store.volsteps = 2;

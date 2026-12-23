@@ -31,6 +31,8 @@ class Display {
     volatile bool _ready = false;
     volatile bool _wantOn = true, _isOn = true;
     bool _started = false;
+    bool _formatShown = false;             // przez chwilę po włączeniu stacji: format zamiast tytułu
+    uint32_t _formatPlay = 0, _formatAt = 0;
     Line _line[LCD_ROWS];
     char _shown[LCD_ROWS][LCD_COLS];       // co jest teraz w pamięci LCD
     char _slot[8];                         // polska litera wgrana do każdego z 8 własnych znaków (0 = brak)
@@ -43,6 +45,7 @@ class Display {
     void _draw();
     void _drawVolume();
     void _drawPlayer();
+    bool _formatTime();
     void _drawStation();
     void _drawMenu();
     void _createDspTask();

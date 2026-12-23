@@ -62,9 +62,13 @@ bool MyNetwork::_connect(uint8_t index, uint32_t timeout) {
   WiFi.begin(config.ssids[index].ssid, config.ssids[index].password[0] ? config.ssids[index].password : NULL);
   for(uint32_t start = millis(); millis() - start < timeout; ){
     if(WiFi.status() == WL_CONNECTED) { config.setLastSSID(index + 1); return true; }
-    Serial.print(".");
-    if(REAL_LEDBUILTIN!=255) digitalWrite(REAL_LEDBUILTIN, !digitalRead(REAL_LEDBUILTIN));
-    delay(500);
+    static uint32_t blink = 0;
+    if(millis() - blink >= 500){
+      blink = millis();
+      Serial.print(".");
+      if(REAL_LEDBUILTIN!=255) digitalWrite(REAL_LEDBUILTIN, !digitalRead(REAL_LEDBUILTIN));
+    }
+    delay(20);
   }
   Serial.println();
   WiFi.disconnect();
@@ -72,8 +76,31 @@ bool MyNetwork::_connect(uint8_t index, uint32_t timeout) {
   return false;
 }
 
+/* Pierwsza sieć z listy na kanale, na którym ostatnio działała: łączy bez szukania wszystkich sieci.
+   Rezygnuje, gdy sieci nie ma albo sygnał jest słaby; wtedy wybiera _connectBest(). */
+bool MyNetwork::_connectQuick() {
+  const uint8_t channel = config.quickChannel();
+  if(channel == 0) return false;
+  display.putRequest(BOOTSTRING, 0);
+  WiFi.setScanMethod(WIFI_FAST_SCAN);
+  WiFi.begin(config.ssids[0].ssid, config.ssids[0].password[0] ? config.ssids[0].password : NULL, channel);
+  for(uint32_t start = millis(); millis() - start < 8000; delay(20)){
+    const wl_status_t s = WiFi.status();
+    if(s == WL_CONNECTED){
+      if(WiFi.RSSI() < WIFI_GOOD_SIGNAL) break;
+      config.setLastSSID(1);
+      config.saveQuickChannel(WiFi.channel());
+      return true;
+    }
+    if(s == WL_NO_SSID_AVAIL || s == WL_CONNECT_FAILED) break;
+  }
+  WiFi.disconnect();
+  delay(100);
+  return false;
+}
+
 bool MyNetwork::_connectBest() {
-  WiFi.mode(WIFI_STA);
+  display.putRequest(BOOTSTRING, -1);
   // z kilku nadajników o tej samej nazwie wybierz najsilniejszy
   WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
   WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
@@ -86,7 +113,12 @@ bool MyNetwork::_connectBest() {
   wifiOrder(rssi, config.ssidsCount, WIFI_GOOD_SIGNAL, order);
   for(uint8_t n=0; n<config.ssidsCount; n++){
     const uint8_t i = order[n];
-    if(_connect(i, rssi[i] ? 12000 : 5000)) return true;
+    if(_connect(i, rssi[i] ? 12000 : 5000)) {
+      // zapas 5 dB, żeby sygnał na granicy nie przełączał co chwilę sposobu łączenia
+      const bool good = i == 0 && WiFi.RSSI() >= WIFI_GOOD_SIGNAL + 5;
+      config.saveQuickChannel(good ? WiFi.channel() : 0);
+      return true;
+    }
     if(rssi[i]) _failed |= 1 << i;
   }
   return false;
@@ -95,7 +127,8 @@ bool MyNetwork::_connectBest() {
 void MyNetwork::begin() {
   BOOTLOG("network.begin");
   config.initNetwork();
-  if (config.ssidsCount == 0 || !_connectBest()) {
+  if (config.ssidsCount > 0) WiFi.mode(WIFI_STA);
+  if (config.ssidsCount == 0 || (!_connectQuick() && !_connectBest())) {
     raiseSoftAP();
     Serial.println("##[BOOT]#\tdone");
     return;
