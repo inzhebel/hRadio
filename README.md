@@ -66,6 +66,11 @@ Zatrzymać radio można tylko na stronie WWW.
 
 ### 2. Połączenia
 
+![Wnętrze radia z góry, przód na dole](docs/wnetrze.jpg)
+
+*Radio autora, widok z góry: 1 – ESP32, 2 – ekran LCD z konwerterem I2C (niebieski potencjometr to kontrast), 3 – gałka,
+4 – przetwornik I2S HW-936 (UDA1334A), 5 – płytka rozdzielająca zasilanie, 6 – włącznik.*
+
 Piny są dowolne, wpiszesz je w następnym kroku. Oto domyślne i te z radia autora:
 
 | Moduł | Sygnał | Opcja | Domyślnie | Radio autora |
