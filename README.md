@@ -88,6 +88,10 @@ Piny są dowolne, wpiszesz je w następnym kroku. Oto domyślne i te z radia aut
 > LCD 1602 zwykle wymaga 5 V, a jego konwerter podciąga wtedy SDA i SCL do 5 V. Piny ESP32 są przeznaczone na 3,3 V.
 > Użyj konwertera poziomów albo usuń z modułu rezystory podciągające i podciągnij linie do 3,3 V.
 
+> [!CAUTION]
+> Podłączaj przewody przy odłączonym zasilaniu. Przed pierwszym włączeniem sprawdź miernikiem, czy plus nie ma zwarcia z masą
+> i czy biegunowość jest właściwa. Jedno zwarcie przy podłączaniu wystarczy, żeby spalić stabilizator w module.
+
 Piny 34–39 nie mają wewnętrznego podciągania. Jeśli podłączasz do nich gałkę, potrzebujesz zewnętrznych rezystorów
 (moduły często je mają) i ustawienia `ENC_INTERNALPULLUP false`.
 
